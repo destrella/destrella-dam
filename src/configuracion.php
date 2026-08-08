@@ -207,6 +207,31 @@ function formatoTemporalImagenConfiguracion(?array $configuracion = null): strin
 	return normalizarFormatoTemporalImagen($configuracion['formato_temporal_imagen'] ?? formatoTemporalImagenPorDefecto());
 }
 
+function enviarCsvConfiguracion(string $nombre, array $encabezados, iterable $filas): void
+{
+	if (headers_sent()):
+		return;
+	endif;
+
+	header('Content-Type: text/csv; charset=UTF-8');
+	header('Content-Disposition: attachment; filename="' . $nombre . '"');
+	header('Cache-Control: no-store, no-cache, must-revalidate');
+
+	$salida = fopen('php://output', 'wb');
+	if ($salida === false):
+		return;
+	endif;
+
+	// BOM para que Excel reconozca correctamente nombres y ubicaciones Unicode.
+	fwrite($salida, "\xEF\xBB\xBF");
+	fputcsv($salida, $encabezados, ',', '"', '');
+	foreach ($filas as $fila):
+		fputcsv($salida, $fila, ',', '"', '');
+	endforeach;
+	fclose($salida);
+	exit;
+}
+
 function extensionesMultimediaConfiguracion(): array
 {
 	return ['jpg', 'jpeg', 'webp', 'png', 'heic', 'gif', 'cr2', 'dng', 'mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v'];

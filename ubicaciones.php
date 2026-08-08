@@ -257,6 +257,35 @@ if($q !== ''){
 	$params[':q'] = "%$q%";
 }
 
+if (($_GET['export'] ?? '') === 'csv'):
+	$stmtExport = $pdo->prepare("
+		SELECT u.id, u.Location, u.GPSPosition,
+			   c.Country, c.CountryCode, c.State, c.City
+		FROM ubicaciones u
+		JOIN cache_geo c ON u.cache_key = c.cache_key
+		$where
+		ORDER BY $sort ASC
+	");
+	$stmtExport->execute($params);
+	$filasExport = [];
+	foreach ($stmtExport->fetchAll(PDO::FETCH_ASSOC) as $filaExport):
+		$filasExport[] = [
+			$filaExport['id'],
+			$filaExport['Location'],
+			$filaExport['GPSPosition'],
+			$filaExport['Country'],
+			$filaExport['CountryCode'],
+			$filaExport['State'],
+			$filaExport['City'],
+		];
+	endforeach;
+	enviarCsvConfiguracion(
+		'ubicaciones.csv',
+		['ID', 'Location', 'GPSPosition', 'Country', 'CountryCode', 'State', 'City'],
+		$filasExport
+	);
+endif;
+
 // total
 $stmt = $pdo->prepare("
 SELECT COUNT(*)
@@ -504,7 +533,7 @@ body.ubicaciones-page {
 
 .ubicaciones-toolbar {
 	display: grid;
-	grid-template-columns: minmax(12rem, 1fr) 9rem auto;
+	grid-template-columns: minmax(12rem, 1fr) 9rem auto auto;
 	gap: 0.5rem;
 	align-items: center;
 	margin-bottom: 0.75rem;
@@ -679,6 +708,7 @@ body.ubicaciones-page.configuracion-admin {
 			<input type="hidden" name="sort" value="<?= htmlspecialchars($sort, ENT_QUOTES, 'UTF-8') ?>">
 
 			<button type="submit">🔍 Buscar</button>
+			<a class="ubicaciones-link" href="?<?= h(http_build_query(['export' => 'csv', 'sort' => $sort, 'q' => $q])) ?>">⬇️ Exportar CSV</a>
 		</form>
 		<div class="ubicaciones-sort">
 			<span>Ordenar por:</span>

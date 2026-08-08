@@ -241,6 +241,31 @@ if ($q !== ''):
 	$params[':q'] = '%' . $q . '%';
 endif;
 
+if (($_GET['export'] ?? '') === 'csv'):
+	$stmtExport = $pdo->prepare("
+		SELECT i.id, i.nombres_json
+		FROM identidades i
+		$where
+		ORDER BY (
+			SELECT MIN(lower(u.usuario))
+			FROM nombres_usuario u
+			WHERE u.identidad_id = i.id
+		) ASC, i.id ASC
+	");
+	$stmtExport->execute($params);
+	$filasExport = [];
+	foreach ($stmtExport->fetchAll(PDO::FETCH_ASSOC) as $filaExport):
+		$usuariosExport = usuariosDeIdentidad($pdo, (int) $filaExport['id']);
+		$nombresExport = decodificarNombresSugeridos($filaExport['nombres_json']);
+		$filasExport[] = [
+			$filaExport['id'],
+			json_encode($usuariosExport, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+			json_encode($nombresExport, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+		];
+	endforeach;
+	enviarCsvConfiguracion('nombres.csv', ['ID', 'Usuarios / alias (JSON)', 'Nombres sugeridos (JSON)'], $filasExport);
+endif;
+
 $stmt = $pdo->prepare("SELECT COUNT(*) FROM identidades i $where");
 $stmt->execute($params);
 $total = (int) $stmt->fetchColumn();
@@ -403,7 +428,7 @@ $formularioAbierto = $editData || $totalIdentidadesGlobal === 0;
 
 		.nombres-toolbar {
 			display: grid;
-			grid-template-columns: minmax(12rem, 1fr) 9rem 2.75rem;
+			grid-template-columns: minmax(12rem, 1fr) 9rem 2.75rem auto;
 			gap: .5rem;
 			align-items: stretch;
 			margin-bottom: 1rem;
@@ -643,6 +668,8 @@ $formularioAbierto = $editData || $totalIdentidadesGlobal === 0;
 					<?php endforeach; ?>
 				</select>
 				<button type="submit">🔍</button>
+				<?php $exportNombresParams = ['export' => 'csv']; if ($q !== ''): $exportNombresParams['q'] = $q; endif; ?>
+				<a class="nombres-button" href="nombres.php?<?php echo h(http_build_query($exportNombresParams)); ?>">⬇️ Exportar CSV</a>
 			</form>
 
 				<div class="nombres-grid">
