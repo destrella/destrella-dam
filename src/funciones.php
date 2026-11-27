@@ -4168,9 +4168,12 @@ function crearBloque($ruta, $id, $tipo = 'img')
 	$clasesarticle = [];
 	$sugerido = [];
 
+	// Parámetro extendido (macOS)
+	$metaExtendido = leerMetadatoExtendido($ruta);
+	$crntmp = []; // CopyRight Name TMP
 	// Metadatos
 	$salidaExiftool = obtenerMetadatos($ruta)['resultado'] ?? [];
-
+//echo '<pre>';var_dump($salidaExiftool);echo '</pre>';
 	$meta = [];
 	$regiones = [];
 	foreach ($salidaExiftool as $k => $s):
@@ -4180,7 +4183,7 @@ function crearBloque($ruta, $id, $tipo = 'img')
 			else:
 				$regiones[$k] = $s;
 			endif;
-		elseif ($k == 'DateTimeOriginal'):
+		elseif ($k == 'DateTimeOriginal' || $k == 'CreateDate'):
 			// 19 o 25 = OK
 			if (
 				strlen($s) != 19
@@ -4370,6 +4373,7 @@ function crearBloque($ruta, $id, $tipo = 'img')
 	endif;
 
 	//if (is_numeric($crtmp)):
+	//var_dump_pre($crtmp, '$crtmp', TRUE);
 	if (!empty($crtmp)):
 		if(!is_numeric($crtmp)):
 			$crtmp = '';
@@ -4382,13 +4386,18 @@ function crearBloque($ruta, $id, $tipo = 'img')
 				unset($crntmp[0]);
 				$crntmp = array_values($crntmp);
 			endif;
-
+			//var_dump_pre($crntmp, '$crntmp', TRUE);
+			$igidRespaldo = '';
 			if (!empty($crntmp)):
 				if (is_array($crntmp)):
 					foreach ($crntmp as $k => $v):
 						$v = explode('-keyframe', $v)[0];
 						$v = explode('-timestamp', $v)[0];
 						$crntmp[$k] = $v;
+						if (str_starts_with($v, 'igid')):
+							$igidRespaldo = $v;
+							unset($crntmp[$k]);
+						endif;
 						if (
 							str_starts_with($v, 'IMG_')
 							|| str_starts_with($v, 'photo')
@@ -4411,8 +4420,12 @@ function crearBloque($ruta, $id, $tipo = 'img')
 						endif;
 					endforeach;
 				endif;
-				$nombreabuscar = implode(' ', $crntmp);
+				//var_dump_pre($igidRespaldo, '$igidrespaldo', TRUE);
+				$nombreabuscarlimpio = implode(' ', $crntmp);
+				$nombreabuscar = (!empty($igidRespaldo)?$igidRespaldo.' ':'') . $nombreabuscarlimpio;
+				//var_dump_pre($nombreabuscar, '$nombreabuscar', TRUE);
 				$nombresSugeridos = obtenerNombresPorUsuario($nombreabuscar);
+				//var_dump_pre($nombresSugeridos, '$nombresSugeridos', TRUE);
 				if (!empty($nombresSugeridos)):
 					$copyrightdefault .= implode(' ', $nombresSugeridos);
 					if (!isset($meta['Parameters'])):
@@ -4424,10 +4437,10 @@ function crearBloque($ruta, $id, $tipo = 'img')
 						endif;
 					endif;
 				else:
-					$copyrightdefault .= $nombreabuscar;
+					$copyrightdefault .= $nombreabuscarlimpio;
 					if (!$subject && !isset($meta['Parameters'])):
-						if (!str_starts_with($nombreabuscar, 'cosplay')):
-							$subject = '' . $nombreabuscar . ', ';
+						if (!str_starts_with($nombreabuscarlimpio, 'cosplay')):
+							$subject = '' . $nombreabuscarlimpio . ', ';
 						else:
 							$subject = 'cosplay, ';
 						endif;
@@ -4581,6 +4594,7 @@ function crearBloque($ruta, $id, $tipo = 'img')
 		' placeholder="Título"' .
 		'>';
 
+
 	// Unificar notas de usuario: Description, UserComment, ImageDescription
 	$notas = [];
 	if (isset($meta['Description'])):
@@ -4593,14 +4607,74 @@ function crearBloque($ruta, $id, $tipo = 'img')
 		$notas[] = $meta['ImageDescription'];
 	endif;
 	$notas = array_unique($notas);
+
+	//busca igid para sugerir url de instagram
+	$palabrasClave = explode(' ', basename($ruta));
+	$igid = '';
+	foreach($palabrasClave as $palabra):
+		if(str_starts_with($palabra, 'igid')):
+			// Armar la URL completa con el ID de IG
+			$igid = 'https://www.instagram.com/uid/'.ltrim($palabra, 'igid');
+			if (empty($notas)):
+				$notas[] = $igid;
+				$sugerido[] = 'Description'; 
+			else:
+				// Buscar en las notas existentes si existe la URL de usuario de IG
+				$existeUrlIg = FALSE;
+				foreach($notas as $nota):
+					if(stripos($nota, $igid) !== FALSE):
+						$existeUrlIg = TRUE;
+						break;
+					endif;
+				endforeach;
+				// si no existe, agregarla
+				if(!$existeUrlIg):
+					$notas[] = $igid;
+					$sugerido[] = 'Description';
+				endif;
+			endif;
+			// Crear etiqueta entera para imprimir de referencia
+			$igid = '<input type="text" value="'.$igid.'" disabled style="font-size:.8em">';
+			break;
+		endif;
+	endforeach;
+	// crear url a perfil de ofans
+	if (!empty($crntmp) && str_contains($metaExtendido, 'onlyfans.com')):
+		$ofanName = implode(' ', $crntmp);
+		$ofUrl = 'https://onlyfans.com/'.$ofanName;
+		if(empty($notas)):
+			$notas[] = $ofUrl;
+			$sugerido[] = "Description";
+		else:
+			$existeUrlOf = FALSE;
+			foreach($notas as $nota):
+				if(stripos($nota, $ofUrl) !== FALSE):
+					$existeUrlOf = TRUE;
+					break;
+				endif;
+			endforeach;
+			if(!$existeUrlOf):
+				$notas[] = $ofUrl;
+				$sugerido[] = "Description";
+			endif;
+		endif;
+	endif;
+
+	// Cada descripción en un párrafo diferente
+	$notasPlanas = escaparHtml(implode("\n", $notas));
+	// exiftool devuelve saltos de línea como punto,
+	// si reconocemos urls unidas por punto lo cambia a salto de línea
+	$notasPlanas = str_replace(".https", "\nhttps", $notasPlanas);
+
 	$html .=
 		'<b>Descripción:</b>' .
 		'<textarea' .
 		' id="dsc_' . $id . '"' .
 		' name="description"' .
-		' class="descripción ancho100"' .
-		'>' . escaparHtml(implode(' | ', $notas)) .
+		' class="descripción ancho100'.(in_array('Description', $sugerido)?' sugerido':'').'"' .
+		'>' . $notasPlanas .
 		'</textarea>';
+	
 
 	$subject = formatearPalabrasClave($subject);
 
@@ -4613,6 +4687,7 @@ function crearBloque($ruta, $id, $tipo = 'img')
 		$clases[] = 'requiere-guardar';
 	endif;
 	$html .=
+		$igid.
 		'<b>Palabras clave:</b>' .
 		'<textarea' .
 		' id="txt_' . $id . '"' .
@@ -4677,8 +4752,6 @@ function crearBloque($ruta, $id, $tipo = 'img')
 	$html .=
 		'</select>';
 
-	// Parámetro extendido (macOS)
-	$metaExtendido = leerMetadatoExtendido($ruta);
 	$redSocial = $xattr = '';
 	$notasTexto = implode(',', $notas);
 	$camposOrigen = [
@@ -6462,10 +6535,24 @@ function formularioFiltrosMetadatos(array $filtros, int $totalFiltrado, int $tot
 	$html =
 		'<form method="get" class="filtros-metadatos">' .
 		'<input type="hidden" name="ver" value="' . htmlspecialchars((string) $ver, ENT_QUOTES, 'UTF-8') . '">';
-	if ($palabraClave === '' && $ruta !== '' && is_dir($ruta)):
-		$html .= '<input type="hidden" name="ruta" value="' . htmlspecialchars($ruta, ENT_QUOTES, 'UTF-8') . '">';
-	endif;
-	if ($palabraClave !== ''):
+
+
+	if($palabraClave === ''):
+		// PENDIENTE: Validar que $archivo y $ruta son directorios válidos y existen dentro de la carpeta de usuario
+		$archivo = isset($_GET['archivo']) ? $_GET['archivo'] : '';
+		if ($ruta !== ''):
+			$html .= '<input type="hidden" name="ruta" value="' . htmlspecialchars($ruta, ENT_QUOTES, 'UTF-8') . '">';
+		elseif(!empty($archivo)):
+			
+			//if(is_dir('~/'.$_GET['archivo'])):
+				$html .= '<input type="hidden" name="ruta" value="' . $_GET['archivo'] . '">';
+			//else:
+				
+			//endif;
+		endif;
+		$html .= '<!-- $ruta: '.$ruta."\n";
+		$html .= '$archivo: '.$archivo.' -->';
+	elseif ($palabraClave !== ''):
 		$html .= '<input type="hidden" name="palabra_clave" value="' . htmlspecialchars($palabraClave, ENT_QUOTES, 'UTF-8') . '">';
 	endif;
 
