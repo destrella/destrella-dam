@@ -2658,7 +2658,7 @@ pre.fuente {
 	transform: translateX(-50%);
 	font-size: 0.8rem;
 	color: var(--grey-text);
-	left: calc((var(--v) - 3) / (21 - 3) * 100%);
+	left: calc((var(--v) - 3) / (31 - 3) * 100%);
 }
 
 /** Parámetros IA */

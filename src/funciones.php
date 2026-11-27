@@ -6953,10 +6953,10 @@ function paginacion($página_actual, $total_de_paginas, $ver = 0, $ruta = '', $e
 		' <form method="get" class="paginacion-ver-form">' .
 		'<input type="hidden" name="pagina" value="' . $página_actual . '">' .
 		'<span class="slider">' .
-		'<input id="' . $verRangeId . '" type="range" name="ver" min="3" max="21" step="1" value="' . $ver . '" list="' . $verMarkersId . '"/>';
+		'<input id="' . $verRangeId . '" type="range" name="ver" min="3" max="31" step="1" value="' . $ver . '" list="' . $verMarkersId . '"/>';
 	$html .=
 		'<datalist id="' . $verMarkersId . '">';
-	for ($i = 3; $i <= 21; $i += 3):
+	for ($i = 3; $i <= 31; $i += 3):
 		$html .= '<option value="' . $i . '">';
 		$html .= $i;
 		$html .= '</option>';
@@ -6964,7 +6964,7 @@ function paginacion($página_actual, $total_de_paginas, $ver = 0, $ruta = '', $e
 	$html .= '</datalist>';
 
 	$html .= '<div class="ticks">';
-	for ($i = 3; $i <= 21; $i += 3):
+	for ($i = 3; $i <= 31; $i += 3):
 		$html .= '<span style="--v:' . $i . '">';
 		$html .= $i;
 		$html .= '</span>';

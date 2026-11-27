@@ -132,7 +132,7 @@ function normalizarConfiguracion(array $datos): array
 	$defaults = configuracionPorDefecto();
 	$config = array_replace($defaults, $datos);
 
-	$config['elementos_por_pagina'] = max(3, min(21, (int) ($config['elementos_por_pagina'] ?? $defaults['elementos_por_pagina'])));
+	$config['elementos_por_pagina'] = max(3, min(31, (int) ($config['elementos_por_pagina'] ?? $defaults['elementos_por_pagina'])));
 	if (!in_array($config['tema'], ['sistema', 'claro', 'oscuro'], true)):
 		$config['tema'] = $defaults['tema'];
 	endif;

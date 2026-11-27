@@ -144,7 +144,7 @@ $elementos_por_pagina = isset($_GET['ver']) ? (int) $_GET['ver'] : (int) $config
 if ($elementos_por_pagina < 1):
 	$elementos_por_pagina = max(1, (int) $configuracion['elementos_por_pagina']);
 endif;
-$elementosPorPaginaYandex = max(3, min(21, $elementos_por_pagina));
+$elementosPorPaginaYandex = max(3, min(31, $elementos_por_pagina));
 $paginaYandexSolicitada = max(1, $paginaSolicitada);
 $total_de_elementos = count($resultados);
 $total_de_paginas = max(1, (int) ceil($total_de_elementos / $elementos_por_pagina));

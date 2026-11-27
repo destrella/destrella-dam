@@ -56,7 +56,7 @@ $webpTemporalSoportado = webpTemporalImagenSoportado();
 				<form method="post" class="configuracion-form">
 					<label>
 						<span>Elementos por página</span>
-						<input type="number" name="elementos_por_pagina" min="3" max="21" value="<?php echo config_h($configuracion['elementos_por_pagina']); ?>">
+						<input type="number" name="elementos_por_pagina" min="3" max="31" value="<?php echo config_h($configuracion['elementos_por_pagina']); ?>">
 					</label>
 
 					<label>
