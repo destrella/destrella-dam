@@ -2408,6 +2408,7 @@ function detectarRedSocialEnTexto(string $texto): string
 		'Flickr' => ['flickr.com', 'staticflickr.com'],
 		'Patreon' => ['patreon.com'],
 		'Hidden' => ['hidden.com'],
+		'Redgifs' => ['redgifs.com'],
 	];
 
 	foreach ($redes as $red => $patrones):
