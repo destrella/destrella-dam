@@ -541,6 +541,14 @@ function opcionesOrientacionFormulario(string $ruta, string $tipo, mixed $orient
 	return $opciones;
 }
 
+function fechaDesdeExiftool(string $original): string {
+	// Recibe directo de exiftool valores como ##:##:## ##:##:##
+	// Lo normaliza a ##-##-##T##:##:##
+	$usable = explode(' ', $original);
+	$usable[0] = str_replace(':', '-', $usable[0]);
+	$usable = implode('T', $usable);
+	return $usable;
+}
 /**
  * Extrae y formatea parámetros de Stable Diffusion desde un texto.
  *
@@ -4316,6 +4324,12 @@ function crearBloque($ruta, $id, $tipo = 'img')
 			$sugerido,
 			static fn(string $s): bool => $s !== 'Offset'
 		));
+	endif;
+
+	if (isset($meta['CreateDate']) && !str_starts_with($meta['CreateDate'], '0000')):
+		$createDate = fechaDesdeExiftool($meta['CreateDate']);
+	elseif (isset($meta['TrackCreateDate']) && !str_starts_with($meta['TrackCreateDate'], '0000')):
+		$createDate = fechaDesdeExiftool($meta['TrackCreateDate']);
 	endif;
 
 	$copyrightdefault = '';
