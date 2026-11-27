@@ -2389,7 +2389,7 @@ function detectarRedSocialEnTexto(string $texto): string
 	$redes = [
 		'Instagram' => ['instagram.', 'cdninstagram.com'],
 		'Facebook' => ['facebook.com', 'fbcdn.net', 'fb.com'],
-		'Meta (Facebook/Instagram)' => ['fbmd'],
+		//'Meta (Facebook/Instagram)' => ['fbmd'],
 		'Threads' => ['threads.net'],
 		'WhatsApp' => ['whatsapp.com', 'wa.me'],
 		'X (Twitter)' => ['twitter.com', 'x.com', 'twimg.com', 't.co/'],
