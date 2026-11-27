@@ -4393,6 +4393,9 @@ function crearBloque($ruta, $id, $tipo = 'img')
 					foreach ($crntmp as $k => $v):
 						$v = explode('-keyframe', $v)[0];
 						$v = explode('-timestamp', $v)[0];
+						//Elimina numeración al final
+						$v = preg_replace('/-\d+$/', '', $v);
+						
 						$crntmp[$k] = $v;
 						if (str_starts_with($v, 'igid')):
 							$igidRespaldo = $v;
@@ -4410,6 +4413,7 @@ function crearBloque($ruta, $id, $tipo = 'img')
 						):
 							unset($crntmp[$k]);
 						endif;
+						
 						if (strpos($v, '-') !== FALSE
 						|| preg_match('/^(\d+)[xX](\d+)_/', $v)):
 							unset($crntmp[$k]);
