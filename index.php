@@ -131,7 +131,7 @@ foreach ($marcas as $m):
 endforeach;
 $datalists .= '</datalist>';
 
-$modelos = ['Instagram', 'Facebook', 'Meta (Facebook/Instagram)', 'Threads', 'WhatsApp', 'X (Twitter)', 'TikTok', 'Reddit', 'Pinterest', 'LinkedIn', 'Telegram', 'OnlyFans', 'Fansly', 'VK', 'Snapchat', 'Bluesky', 'Tumblr', 'YouTube', 'Flickr', 'Patreon'];
+$modelos = ['Instagram', 'Facebook', 'Meta (Facebook/Instagram)', 'Threads', 'WhatsApp', 'X (Twitter)', 'TikTok', 'Reddit', 'Pinterest', 'LinkedIn', 'Telegram', 'OnlyFans', 'Fansly', 'VK', 'Snapchat', 'Bluesky', 'Tumblr', 'YouTube', 'Flickr', 'Patreon', 'Redgifs'];
 $datalists .= '<datalist id="lista-Model">';
 foreach ($modelos as $m):
 	$datalists .= '<option value="' . $m . '">';
