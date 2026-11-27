@@ -345,37 +345,44 @@ function obtenerNombresPorUsuario(string $usuario): array
 	if ($usuario === ''):
 		return [];
 	endif;
+	$usuario = explode(' ', $usuario);
 
 	static $cache = [];
-	$cacheKey = strtolower($usuario);
-	if (array_key_exists($cacheKey, $cache)):
-		return $cache[$cacheKey];
-	endif;
+	foreach ($usuario as $u):
+		$cacheKey = strtolower($u);
+		if (array_key_exists($cacheKey, $cache)):
+			return $cache[$cacheKey];
+		endif;
 
-	$pdo = conectarBaseNombres();
-	if (!$pdo):
-		$cache[$cacheKey] = [];
-		return [];
-	endif;
+		$pdo = conectarBaseNombres();
+		if (!$pdo):
+			$cache[$cacheKey] = [];
+			return [];
+		endif;
 
-	try {
-		$stmt = $pdo->prepare("
-			SELECT i.nombres_json
-			FROM nombres_usuario u
-			JOIN identidades i ON i.id = u.identidad_id
-			WHERE lower(u.usuario) = lower(:usuario)
-			ORDER BY CASE WHEN u.usuario = :usuario THEN 0 ELSE 1 END
-			LIMIT 1
-		");
-		$stmt->execute([':usuario' => $usuario]);
-		$nombres = decodificarNombresSugeridos($stmt->fetchColumn() ?: null);
-	} catch (\PDOException $e) {
-		trigger_error("Error al obtener nombres para $usuario: [{$e->getCode()}] {$e->getMessage()}", E_USER_WARNING);
-		$nombres = [];
-	}
+		try {
+			$stmt = $pdo->prepare("
+				SELECT i.nombres_json
+				FROM nombres_usuario u
+				JOIN identidades i ON i.id = u.identidad_id
+				WHERE lower(u.usuario) = lower(:usuario)
+				ORDER BY CASE WHEN u.usuario = :usuario THEN 0 ELSE 1 END
+				LIMIT 1
+			");
+			$stmt->execute([':usuario' => $u]);
+			$nombres = decodificarNombresSugeridos($stmt->fetchColumn() ?: null);
+		} catch (\PDOException $e) {
+			trigger_error("Error al obtener nombres para $u: [{$e->getCode()}] {$e->getMessage()}", E_USER_WARNING);
+			$nombres = [];
+		}
 
-	$cache[$cacheKey] = $nombres;
-	return $nombres;
+		$cache[$cacheKey] = $nombres;
+		if (!empty($nombres)):
+			return $nombres;
+		endif;
+	endforeach;
+
+	return [];
 }
 
 /**
