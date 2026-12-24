@@ -1,0 +1,2103 @@
+const dominio = "http://example.com"
+const raiz = '/api';
+const endpointContenido = '/obtener-contenido/';
+const nombreApp = 'DDAMP';
+let observadorMedia;
+
+const videoSoportado = ['mp4', 'webm', 'av1', 'mpg', '3gp', 'mov'];
+const audioSoportado = ['mp3', 'm4a', 'ogg', 'oga', 'flac', 'wav'];
+const audioMetadatos = ['mp3', 'm4a'];
+const imagenSoportada = ['jpg', 'jpeg', 'avif', 'webp', 'png'];
+
+let metaToken = 0;
+// Cancelación peticiones
+let controladorActual = null;
+function nuevaPeticion() {
+	controladorActual?.abort();
+	controladorActual = new AbortController();
+	return controladorActual.signal;
+}
+// Evitar clics extras
+let temporizadorClick = null;
+let articuloActivo = null;
+const RETRASO_CLICK = 250; //ms
+// --- Selección real (resaltar + panel) ---
+function seleccionarArticulo(articulo, doble = false) {
+	if(!doble){
+		if (articulo !== articuloActivo) {
+			if (articuloActivo) articuloActivo.classList.remove('activo');
+			articuloActivo = articulo;
+		}
+		articulo.classList.add('activo');
+	}
+
+	resaltarElemento(articulo);
+	if(doble) {
+		if(articulo.classList.contains('dir')) {
+			abrirRuta(articulo);
+		} else if(tieneClase(articulo, imagenSoportada)
+			|| tieneClase(articulo, videoSoportado)
+			|| tieneClase(articulo, audioSoportado)) {
+				abrirMedia(articulo);
+		}
+	}
+}
+function tieneClase(elemento, clases){
+	return clases.some(clase => elemento.classList.contains(clase));
+}
+function urlServir (ruta) {
+	return `servir.php?f=${encodeURIComponent(ruta)}`;
+}
+
+/* ============================================================
+   Utilidad: obtener el botón sin depender del binding de `this`
+   Permite llamar como: addEventListener, fn.call(btn), fn(btn)
+   ============================================================ */
+function obtenerBoton(ctx, event) {
+	if (ctx instanceof HTMLElement) return ctx;
+	if (event instanceof HTMLElement) return event;
+	if (event && event.currentTarget instanceof HTMLElement) return event.currentTarget;
+	return null;
+}
+/* Contrae los hermanos <li> expandidos del mismo nivel (excluye `rama`) */
+function contraerHermanos(rama) {
+	const contenedor = rama.parentElement;         // el <ul> padre
+	if (!contenedor) return;
+
+	// Importante: recorrer SOLO los <li> hijos directos, NO los botones
+	Array.from(contenedor.children).forEach((hermano) => {
+		if (hermano === rama) return;
+		if (hermano.tagName !== 'LI') return;
+		if (!hermano.classList.contains('expandida')) return;
+
+		const btn = hermano.querySelector(':scope > .ramaContraer');
+		if (btn) contraerRama.call(btn, null);
+	});
+}
+function alternarRama(event) {
+	const btn = obtenerBoton(this, event);
+	const rama = btn.parentElement;
+	rama.classList.contains('expandida') ? contraerRama(event) : expandirRama(event);
+}
+/* ============================================================
+   expandirRama
+   ============================================================ */
+async function expandirRama(event) {
+	const boton = obtenerBoton(this, event);
+	if (!boton) return;
+
+	const rama = boton.parentElement;
+	if (!rama || rama.classList.contains('expandida')) return;   // ya expandida → no-op
+
+	// 1) Contraer hermanos del mismo nivel
+	// Desactivado para evitar confusiones al navegar
+	//contraerHermanos(rama);
+
+	const nivel   = boton.dataset.nivel;
+	const ramaID  = boton.dataset.id;
+	const identificador = `rama-${nivel}-${ramaID}`;
+
+	// 2) Placeholder "Cargando…"
+	const subRama = document.createElement('ul');
+	subRama.id = 'sub' + identificador;
+	subRama.classList.add('subRama', 'parpadeante');
+	const tempLi = document.createElement('li');
+	tempLi.textContent = 'Cargando…';
+	subRama.appendChild(tempLi);
+	rama.appendChild(subRama);
+
+	// 3) Cambiar el botón 📁 → 📂 (solo el botón directo del li)
+	const btn = rama.querySelector(':scope > .ramaExpandir');
+	if (btn) {
+		btn.addEventListener('click', alternarRama);
+		btn.classList.remove('ramaExpandir');
+		btn.classList.add('ramaContraer');
+		btn.classList.remove('contraida');
+		btn.classList.add('expandida');
+		btn.textContent = '📂';
+	}
+	rama.classList.remove('contraida');
+	rama.classList.add('expandida');
+
+	// 4) Cargar contenido
+	const siguienteNivel = String(Number(nivel) + 1);
+	const url = raiz + '/obtener-contenido/?arc=0&ruta=' + encodeURIComponent(boton.dataset.ruta);
+	try {
+		await obtenerContenido(url, subRama, true, siguienteNivel);
+	} catch (err) {
+		console.error('Error cargando contenido:', err);
+	} finally {
+		subRama.classList.remove('parpadeante');
+
+		// ¿Quedó vacía o solo con el placeholder "Cargando…"?
+		const hijos = subRama.children.length;
+		const soloPlaceholder =
+			hijos === 0 ||
+			(hijos === 1 && (
+				subRama.firstElementChild === tempLi ||
+				subRama.firstElementChild.textContent.trim() === 'Cargando…'
+			));
+
+		if (soloPlaceholder) {
+			subRama.innerHTML = '';
+			const msg = document.createElement('li');
+			msg.className = 'sinSubdirectorios vacio';
+			msg.textContent = '— Sin subdirectorios —';
+			subRama.appendChild(msg);
+
+			// Marca la rama para no volver a pedir lo mismo al reexpandir
+			rama.dataset.vacia = 'true';
+		}
+	}
+}
+/* ============================================================
+   contraerRama
+   ============================================================ */
+function contraerRama(event) {
+	const boton = obtenerBoton(this, event);
+	if (!boton) return;
+
+	const rama = boton.parentElement;
+	if (!rama) return;
+
+	// 1) Eliminar la subrama (buscándola por selector, no por posición)
+	const subRama = rama.querySelector(':scope > ul.subRama');
+	if (subRama) rama.removeChild(subRama);
+
+	rama.classList.remove('expandida');
+	rama.classList.add('contraida');
+
+	// 2) Cambiar el botón 📂 → 📁
+	const btn = rama.querySelector(':scope > .ramaContraer');
+	if (btn) {
+		btn.addEventListener('click', alternarRama);
+		btn.classList.remove('ramaContraer');
+		btn.classList.add('ramaExpandir');
+		btn.classList.remove('expandida');
+		btn.classList.add('contraida');
+		btn.textContent = '📁';
+	}
+}
+async function mostrarContenido(event) {
+	const boton = obtenerBoton(this, event);
+	if (!boton) return;
+
+	abrirRuta(event);
+}
+function mostrarCargando(){
+	const contenedorElementos = document.getElementById('contenedorElementos');
+	const tempDiv = document.createElement('div');
+	tempDiv.id = 'tempCargando';
+	tempDiv.classList.add('parpadeante');
+	tempDiv.textContent = 'Cargando…';
+	contenedorElementos.replaceChildren(tempDiv);
+}
+function tamanoLegible(bytes) {
+	const unidades = [' bytes', ' KB', ' MB', ' GB', 'TB', 'PB'];
+
+	for (let i = 1; i < unidades.length; i++) {
+		if (bytes < Math.pow(1024, i)) {
+			return (Math.round((bytes / Math.pow(1024, i - 1)) * 100) / 100) + unidades[i - 1];
+		}
+	}
+	return bytes + unidades[0];
+}
+function fechaLegible(timestamp) {
+	const fecha = new Date(timestamp * 1000);
+	const agregaZero = (val, tam = 2) => `${val}`.padStart(tam, '0');
+	let valores = {
+		yyyy: fecha.getUTCFullYear(),
+		m: fecha.getUTCMonth() + 1,
+		d: fecha.getUTCDate(),
+		h: fecha.getUTCHours(),
+		mi: fecha.getUTCMinutes(),
+		s: fecha.getUTCSeconds(),
+		ms: fecha.getUTCMilliseconds(),
+	}
+	// Agregar ceros iniciales a todos excepto el año
+	Object.keys(valores).filter(k => k != 'yyyy').forEach(k => {
+		valores[k] = agregaZero(valores[k], k == 'ms' ? 3 : 2);
+	});
+
+	return `${valores.yyyy}/${valores.m}/${valores.d} ${valores.h}:${valores.mi}:${valores.s}`;
+}
+async function obtenerContenido(url, objetivo, arbol = true, nivel = 1) {
+
+	try {
+		let respuesta;
+		if (arbol) {
+			respuesta = await fetch(url);
+		} else {
+			clearTimeout(temporizadorClick);
+			respuesta = await fetch(url, { signal: nuevaPeticion() });
+		}
+		if(!respuesta.ok) {
+			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+		}
+		const datos = await respuesta.json();
+
+		let i = 1;
+		let errorElemento = 0;
+		datos.contenido.forEach(el => {
+			if(el.nombreBase == 'Library') {
+				return;
+			}
+			try {
+				if (arbol) {
+					if(el.tipo == 'dir'){
+						// Elemento <li>: la rama
+						const directorio = document.createElement("li");
+						directorio.id = `rama-${nivel}-${i}`;
+						directorio.classList.add("rama", "contraida");
+
+						// Botón para expandir el directorio
+						const botonExpandir = document.createElement("button");
+						botonExpandir.innerText = "📁";
+						botonExpandir.dataset.id = i;
+						botonExpandir.dataset.nivel = nivel;
+						botonExpandir.dataset.ruta = el.rutaNombre;
+						botonExpandir.classList.add("ramaExpandir", "contraida");
+						botonExpandir.addEventListener("click", alternarRama);
+
+						// Botón para mostrar el contenido del directorio
+						const botonMostrar = document.createElement("button");
+						botonMostrar.dataset.id = i;
+						botonMostrar.dataset.nivel = nivel;
+						botonMostrar.dataset.ruta = el.rutaNombre;
+						botonMostrar.classList.add("ramaMostrar");
+						botonMostrar.addEventListener("click", mostrarContenido);
+						botonMostrar.innerText = el.nombreBase;
+
+						// Agrega botones a la rama
+						directorio.append(botonExpandir, botonMostrar);
+
+						if(i == 1) {
+							objetivo.replaceChildren(directorio);
+						} else {
+							objetivo.appendChild(directorio);
+						}
+
+						i++;
+					}
+				} else {
+					const salto = document.createElement("br");
+
+					const articulo = document.createElement("article");
+					articulo.id = `articulo-${i}`;
+					const tipo = String(el.tipo || '').trim().toLowerCase();
+					articulo.classList.add(el.tipo);
+					if (tipo) articulo.classList.add(tipo);
+
+
+					if(el.tipo !== 'dir' && el.extension) {
+						const ext = String(el.extension).trim().toLowerCase();
+						if (ext && /^[\w.-]+$/.test(ext)) {
+							articulo.classList.add(ext);
+						}
+					}
+					articulo.dataset.ruta = el.rutaNombre;
+					articulo.title = el.nombreArchivo;
+
+					// Contenedor de representación visual
+					const miniatura = document.createElement("figure");
+					miniatura.classList.add("miniatura");
+
+					const encabezado = document.createElement("header");
+					const nombre = document.createElement("div");
+					nombre.classList.add("nombre");
+					nombre.innerText = el.nombreArchivo;
+					const info = document.createElement("div");
+					info.classList.add("info");
+
+					if(el.dimensiones) {
+						const dimensiones = document.createElement("div");
+						dimensiones.classList.add("mediaInfo");
+						dimensiones.append(el.dimensiones);
+						info.append(dimensiones);
+					}
+					if (el.peso) {
+						info.append(tamanoLegible(el.peso));
+					} else {
+						// info.append('–');
+					}
+					if (el.creacion) {
+						info.append(salto, fechaLegible(el.creacion));
+					}
+					encabezado.append(nombre, info);
+					articulo.append(miniatura, encabezado);
+
+					// extension a mostrar
+					if(el.extension) {
+						const bannerExtension = document.createElement("div");
+						bannerExtension.classList.add("extension");
+						bannerExtension.innerText = el.extension;
+						articulo.append(bannerExtension);
+					}
+
+					if(i == 1) {
+						objetivo.replaceChildren(articulo);
+					} else {
+						objetivo.appendChild(articulo);
+					}
+
+					i++;
+				}
+			} catch (err) {
+				errorElemento++;
+				console.warn('No se pudo renderizar el elemento', el, err);
+			}
+		});
+
+		if(!arbol) {
+			// Mensaje en barra de estado
+			let plural = '';
+			if(datos.total !== 1) {
+				plural = 's'
+			}
+			let cantidad = Number(datos.total).toLocaleString('en-MX');
+			const mensaje = `${cantidad} elemento${plural}.`;
+			const barraEstado = document.getElementById('barraEstado');
+			barraEstado.innerText = '';
+			barraEstado.append(mensaje);
+			let mensajeError = '';
+			if (errorElemento) {
+				if (errorElemento > 1) {
+					plural = 's no pudieron mostrarse';
+				} else {
+					plural = ' no pudo mostrarse'
+				}
+				plural = errorElemento > 1 ? 's' : '';
+				mensajeError = ` ${errorElemento.toLocaleString('es-MX')} elemento${plural}.`;
+				barraEstado.append(mensajeError);
+			}
+
+			// Observador de imagenes
+			crearObservador();
+
+		}
+
+	} catch (error) {
+		arbol = error.message;
+		console.error(error.message);
+	} finally {
+		objetivo.style.opacity = 0;
+		objetivo.classList.remove('parpadeante');
+		objetivo.style.opacity = 1;
+	}
+}
+async function abrirRuta(event) {
+	const boton = obtenerBoton(this, event);
+	if (!boton) return;
+
+	limpiarContenido();
+
+	const objetivo = document.getElementById('contenedorElementos');
+	const ruta = crearUrlContenido(boton.dataset.ruta);
+	const rutaBoton = crearUrlContenido(boton.dataset.ruta, false, true);
+
+	try { await obtenerContenido(ruta, objetivo, false); }
+	catch(e) { console.error('abrirRuta() Error cargando contenido:', e); }
+	finally {contenidoFinally(objetivo, rutaBoton); }
+}
+function crearVisor(){
+	const visor = document.createElement('div');
+	visor.id = 'visor';
+	visor.addEventListener('click', cerrarVisor);
+	const cerrar = document.createElement('button');
+	cerrar.innerText = 'Cerrar';
+	cerrar.className = 'botonCerrar';
+	cerrar.addEventListener('click', cerrarVisor);
+	visor.append(cerrar);
+
+	document.addEventListener('keydown', manejarTeclasVisor);
+	return visor;
+}
+function cerrarVisor(){
+	const visor = document.getElementById('visor');
+	if(!visor) return;
+	liberarMediaEn(visor);
+	document.removeEventListener('keydown', manejarTeclasVisor);
+	visor.remove();
+}
+function manejarTeclasVisor(ev) {
+	const visor = document.getElementById('visor');
+	if (!visor) return;
+
+	if(ev.key === 'ArrowRight') {
+		const btn = visor.querySelector('.botonSiguiente');
+		if (btn) { ev.preventDefault(); btn.click(); }
+	} else if(ev.key === 'ArrowLeft') {
+		const btn = visor.querySelector('.botonAnterior');
+		if (btn) { ev.preventDefault(); btn.click(); }
+	} else if (ev.key === 'Escape') {
+		cerrarVisor();
+	}
+}
+function liberarMediaEn(contenedor){
+	contenedor.querySelectorAll('video, audio').forEach(m => {
+		m.pause();
+		m.removeAttribute('src');
+		m.load();
+	});
+}
+function abrirMedia(event) {
+	cerrarVisor();
+	const el = obtenerBoton(this, event);
+	if (!el) return;
+	const objetivo = document.getElementById('contenedorElementos');
+	const ancho = objetivo.clientWidth;
+	let elemento = '';
+	let controls = false;
+	if(el.classList.contains('image')){
+		elemento = 'img';
+	} else if(el.classList.contains('video')){
+		elemento = 'video';
+		controls = true;
+	} else if(el.classList.contains('audio')){
+		elemento = 'audio';
+		controls = true;
+	}
+	const media = document.createElement(elemento);
+	media.src = urlServir(el.dataset.ruta);
+	media.addEventListener('click', (ev) => {ev.stopPropagation();})
+	if(controls){
+		media.controls = true;
+		media.autoplay = true;
+		media.playsInline = true;
+		media.loop = true;
+	}
+	media.style.maxWidth = `${ancho}px`;
+
+	const visor = crearVisor();
+	visor.append(media);
+	objetivo.append(visor);
+
+	let eb = null;
+	if(el.id){
+		eb = el;
+	} else if (el.dataset.articleId){
+		eb = objetivo.querySelector('#' + el.dataset.articleId);
+		// Actualizar elemento resaltado
+		if (articuloActivo !== eb) {
+			if (articuloActivo) articuloActivo.classList.remove('activo');
+			eb.classList.add('activo');
+			articuloActivo = eb;
+		}
+		resaltarElemento(eb);
+		eb.scrollIntoView({block: "nearest"});
+	}
+
+	if (eb) {
+		const botonSiguiente = agregarBotonesVisor(eb.nextElementSibling);
+		const botonAnterior = agregarBotonesVisor(eb.previousElementSibling, false);
+		if (botonAnterior) { visor.append(botonAnterior);}
+		if (botonSiguiente) { visor.append(botonSiguiente);}
+	}
+
+}
+function agregarBotonesVisor (elemento, siguiente = true) {
+	let el = elemento;
+	while (el) {
+		if(tieneClase(el, imagenSoportada)
+		|| tieneClase(el, videoSoportado)) {
+			const boton = document.createElement('button');
+			boton.dataset.ruta = el.dataset.ruta;
+			boton.dataset.articleId = el.id;
+			if(tieneClase(el, ['image'])) {
+				boton.classList.add('image');
+			} else if (tieneClase(el, ['video'])) {
+				boton.classList.add('video');
+			}
+			if(siguiente) {
+				boton.classList.add('botonSiguiente');
+				boton.innerText = '⟫';
+			} else {
+				boton.classList.add('botonAnterior');
+				boton.innerText = '⟪';
+			}
+			boton.addEventListener('click', (ev) => {
+				abrirMedia(ev);
+				ev.stopPropagation();
+			});
+			return boton;
+		}
+		if(siguiente) {
+			el = el.nextElementSibling;
+		} else {
+			el = el.previousElementSibling;
+		}
+	}
+	return null;
+}
+/* PENDIENTE: Solicitar una imagen temporal a tamaño completo para mostrar en el visor para los formatos de imagenes no soportadas
+ CORREGIR: Creación de la URL para la petición fetch()
+async function abrirImagenNoSoportada(ruta) {
+	try {
+		const respuesta = await fetch(ruta, { signal: nuevaPeticion() });
+		if(!respuesta.ok) {
+			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+		}
+		const datos = await respuesta.json();
+	} catch (e) {
+		console.warn('No se pudo mostrar la imagen', ruta, e);
+	}
+}
+*/
+async function resaltarElemento(articulo) {
+	const panel = document.getElementById('contenidoPanelInformacion');
+	if (panel.dataset.rutaActual === articulo.dataset.ruta) return;
+
+	articulo.parentElement.querySelectorAll(".resaltado").forEach(el => {
+		el.classList.remove("resaltado");
+	});
+	articulo.classList.add("resaltado");
+
+	if(articulo.classList.contains('roto')){
+		quitarMiniaturaDelPanel();
+		return
+	}
+
+	const ruta = articulo.dataset.ruta;
+	const clase = articulo.classList[0];
+	let formato = '';
+	if (articulo.classList[1] && articulo.classList[1] !== 'resaltado'){
+		formato = articulo.classList[1];
+	}
+
+	const imgMini = articulo.querySelector('img');
+	if(imgMini){
+		mostrarMiniaturaEnPanel(imgMini.src, clase, formato, ruta);
+	} else {
+		quitarMiniaturaDelPanel(clase, formato, ruta);
+	}
+	panel.dataset.rutaActual = ruta;
+
+	mostrarNombreEnPanel(articulo, clase, formato);
+	if(clase == 'image' || clase == 'video'){
+		leerMetadatos(articulo);
+	} else if (clase == 'audio') {
+		if(audioMetadatos.some(valor => articulo.classList.contains(valor))) {
+			leerMetadatosAudio(articulo);
+		}
+	}
+
+	return;
+}
+function banderaEmoji(codigoPais) {
+	if(typeof codigoPais !== "string" || !/^[A-Za-z]{2}$/.test(codigoPais)) {
+		return codigoPais;
+	}
+	return String.fromCodePoint(...[...codigoPais.toUpperCase()].map(char => char.charCodeAt(0) + 0x1F1A5));
+}
+async function obtenerJsonOpcional(url) {
+	try {
+		const r = await fetch(url, {signal: nuevaPeticion() });
+		return r.ok ? await r.json() : {};
+	} catch (e) {
+		console.warn (`No se pudo leer ${url}:`, e.message);
+		return {};
+	}
+}
+async function leerMetadatos(articulo) {
+	const miToken = ++metaToken;
+	const urlMetadatos = new URL(`${dominio}${raiz}/metadatos/`);
+	urlMetadatos.searchParams.set("r", articulo.dataset.ruta);
+	const urlMeta = urlMetadatos.pathname + urlMetadatos.search;
+	// Formulario
+	const formulario = document.createElement('form');
+	formulario.id = 'formularioMetadatos';
+	formulario.method = 'post';
+	formulario.action = 'api/metadatos/';
+
+	const inputFecha = document.createElement('input');
+	inputFecha.type = 'date';
+	inputFecha.name = 'fecha';
+	const inputHora = document.createElement('input');
+	inputHora.type = 'time';
+	inputHora.name = 'hora';
+	inputHora.step = 1;
+	const inputOffset = document.createElement('input');
+	inputOffset.type = 'text';
+	inputOffset.name = 'offset';
+	inputOffset.placeholder = '+00:00';
+	const fechaHoraOffset = document.createElement('div');
+	fechaHoraOffset.id = 'fechayhora';
+	fechaHoraOffset.append(inputFecha, inputHora, inputOffset);
+	const inputTitulo = document.createElement('input');
+	inputTitulo.type = 'text';
+	inputTitulo.name = 'titulo';
+	inputTitulo.placeholder = 'Título';
+	const labelDescripcion = document.createElement('label');
+	labelDescripcion.textContent = 'Descripción:';
+	const inputDescripcion = document.createElement('textarea');
+	inputDescripcion.name = 'descripcion';
+	labelDescripcion.append(inputDescripcion);
+	const labelClaves = document.createElement('label');
+	labelClaves.textContent = 'Palabras clave:';
+	const inputClaves = document.createElement('textarea');
+	inputClaves.name = 'claves';
+	labelClaves.append(inputClaves);
+	const inputCopyright = document.createElement('input');
+	inputCopyright.type = 'text';
+	inputCopyright.name = 'copyright';
+	inputCopyright.placeholder = 'Copyright';
+	const inputUbicacion = document.createElement('input');
+	inputUbicacion.type = 'text';
+	inputUbicacion.name = 'ubicacion';
+	inputUbicacion.placeholder = 'Ubicación';
+	let datalistUbicaciones = null;
+
+	const ubicaciones = await obtenerJsonOpcional('datos/ubicaciones.json');
+	if(Object.keys(ubicaciones).length > 0) {
+		datalistUbicaciones = document.createElement('datalist');
+		datalistUbicaciones.id = 'listaUbicaciones';
+		inputUbicacion.setAttribute('list', datalistUbicaciones.id);
+		for (const [_, valor] of Object.entries(ubicaciones)) {
+			const option = document.createElement('option');
+			option.value = valor.Location;
+			datalistUbicaciones.append(option);
+		}
+	}
+
+	const inputGPS = document.createElement('input');
+	inputGPS.type = 'text';
+	inputGPS.name = 'GPSPosition';
+	inputGPS.placeholder = 'Coordenadas (lat,lon)';
+	const inputRotacion = document.createElement('select');
+	inputRotacion.name = 'rotacion';
+	if(articulo.classList.contains('image')){
+		const opciones = {'0': '[0] Sin rotación', '1': '[1] Horizontal (normal)', '2': '[2] Reflejo horizontal', '3': '[3] Rotar 180°', '4': '[4] Reflejo vertical', '5': '[5] Transponer', '6': '[6] Rotar 90° a la derecha', '7': '[7] Transversal', '8': '[8] Rotar 90° a la izquierda'};
+		for(const [value, text] of Object.entries(opciones)){
+			const option = document.createElement('option');
+			option.value = value;
+			option.textContent = text;
+			inputRotacion.append(option);
+		}
+	} else if (articulo.classList.contains('video')){
+		const opciones = ['0', '90', '180', '270'];
+		for(const opcion of opciones){
+			const option = document.createElement('option');
+			option.value = opcion;
+			option.textContent = `${opcion}°`;
+			inputRotacion.append(option);
+		}
+	}
+	const fieldset = document.createElement('fieldset');
+	const legend = document.createElement('legend');
+	legend.textContent = 'Otros campos';
+	const inputMake = document.createElement('input');
+	inputMake.type = 'text';
+	inputMake.name = 'make';
+	inputMake.placeholder = 'Make';
+	const listMake = document.createElement('datalist');
+	listMake.id = 'listMake';
+	inputMake.setAttribute('list', listMake.id);
+	const optionMake = document.createElement('option');
+	optionMake.value = 'Red social';
+	listMake.append(optionMake);
+	const inputModel = document.createElement('input');
+	inputModel.type = 'text';
+	inputModel.name = 'model';
+	inputModel.placeholder = 'Model';
+
+	let listModel = null;
+	const origenes = await obtenerJsonOpcional('datos/origenes.json');
+	if(Object.keys(origenes).length > 0){
+		listModel = document.createElement('datalist');
+		listModel.id = 'listModel';
+		inputModel.setAttribute('list', listModel.id);
+		for (const [red, _] of Object.entries(origenes)) {
+			const optionModel = document.createElement('option');
+			optionModel.value = red;
+			listModel.append(optionModel);
+		};
+	}
+
+	const inputSoftware = document.createElement('input');
+	inputSoftware.type = 'text';
+	inputSoftware.name = 'software';
+	inputSoftware.placeholder = 'Software';
+	fieldset.append(legend, inputMake, listMake, inputModel, inputSoftware);
+	if(listModel) {
+		fieldset.append(listModel);
+	}
+	const inputRuta = document.createElement('input');
+	inputRuta.type = 'hidden';
+	inputRuta.name = 'ruta';
+	inputRuta.value = articulo.dataset.ruta;
+	const inputClase = document.createElement('input');
+	inputClase.type = 'hidden';
+	inputClase.name = 'tipo';
+	if(articulo.classList.contains('image')) {
+		inputClase.value = 'image';
+	} else if (articulo.classList.contains('video')) {
+		inputClase.value = 'video';
+	}
+	const preRespuesta = document.createElement('pre');
+	preRespuesta.id = 'salida';
+	const inputGuardar = document.createElement('button');
+	inputGuardar.type = 'submit';
+	inputGuardar.textContent = '💾';
+	inputGuardar.title = 'Guardar cambios';
+	inputGuardar.addEventListener('click', enviarMetadatos);
+	inputGuardar.disabled = true;
+	formulario.append(fechaHoraOffset, inputTitulo, labelDescripcion, labelClaves, inputCopyright, inputUbicacion, inputGPS, inputRotacion, fieldset, inputRuta, inputClase, inputGuardar, preRespuesta);
+	if(datalistUbicaciones) {
+		formulario.insertBefore(datalistUbicaciones, inputGPS);
+	}
+	const panelInfo = document.getElementById('contenidoPanelInformacion');
+	const salidaExiftool = panelInfo.querySelector('#salidaExiftool');
+	const formularioMetadatos = panelInfo.querySelector('#formularioMetadatos');
+	salidaExiftool?.remove();
+	formularioMetadatos?.remove();
+	panelInfo.append(formulario);
+	let lista = null;
+	try {
+		const respuestaMeta = await fetch(urlMeta, { signal: nuevaPeticion() });
+		if (miToken !== metaToken) return; // otro leerMetadatos tomó el control
+		if(!respuestaMeta.ok) {
+			throw new Error(`Estado de respuesta: ${respuestaMeta.status}`);
+		}
+		const datosMeta = await respuestaMeta.json();
+
+		// Procesar los metadatos obtenidos
+		if(Object.keys(datosMeta.contenido).length > 0) {
+			lista = document.createElement('details');
+			lista.className = 'metadatos';
+			lista.id = 'salidaExiftool';
+			const summary = document.createElement('summary');
+			summary.textContent = 'Metadatos';
+			lista.append(summary);
+			const fte = (datosMeta.contenido['FileTypeExtension'] ?? '').toLowerCase();
+			const fne = (datosMeta.contenido['FileName'] ?? '').toLowerCase().split('.').pop();
+			if(fte && fne && fte !== fne) {
+				if(fne === 'mp4' && (fte === 'm4a' || fte === 'm4v')){}
+				else if(fne === 'jpeg' && fte === 'jpg'){}
+				else {
+				const mostrarError = document.createElement('div');
+				mostrarError.className = 'salida';
+				mostrarError.style.color = 'red';
+				mostrarError.innerHTML = 'La extensión del archivo "'+fne+'" no coincide con el tipo de archivo "'+fte+'".'
+				const infoRapida = panelInfo.querySelector('.infoRapida');
+				infoRapida.after(mostrarError);
+				}
+			}
+
+			for (const [meta, valor] of Object.entries(datosMeta.contenido)) {
+				if (meta.endsWith('Sugerido')) continue; // Filtrar metadatos sugeridos
+				const elemento = document.createElement('div');
+				elemento.textContent = `${meta}: ${valor}`;
+				lista.append(elemento);
+			};
+
+			if(datosMeta.contenido['CreateDateSugerido']){
+				let fechaHora = datosMeta.contenido['CreateDateSugerido'].split('T');
+				inputFecha.value = fechaHora[0].trim();
+				if(datosMeta.contenido['CreateDate'] && datosMeta.contenido['CreateDate'].startsWith(datosMeta.contenido['CreateDateSugerido'])){
+					const botonArchivar = document.createElement('button');
+					botonArchivar.name = 'archivarMedia';
+					botonArchivar.innerText = '🗂️';
+					botonArchivar.title = 'Archivar media.';
+					botonArchivar.addEventListener('click', archivarMedia);
+					const botonMover = panelInfo.querySelector('.accionesArchivo button[name=moverArchivo]');
+					if(botonMover) {
+						botonMover.before(botonArchivar);
+					}
+				} else {
+					inputFecha.classList.add('sugerido');
+					inputHora.classList.add('sugerido');
+				}
+				inputHora.value = fechaHora[1].trim();
+			}
+			if (datosMeta.contenido['OffsetTime']) {
+				inputOffset.value = datosMeta.contenido['OffsetTime'].trim();
+			} else if (datosMeta.contenido['OffsetTimeSugerido']) {
+				inputOffset.value = datosMeta.contenido['OffsetTimeSugerido'].trim();
+				inputOffset.classList.add('sugerido');
+			}
+
+			if (datosMeta.contenido['Title']) {
+				inputTitulo.value = datosMeta.contenido['Title'];
+			}
+			let descripcion = [];
+			if (datosMeta.contenido['Description']) {
+				descripcion.push(datosMeta.contenido['Description'].trim());
+			}
+			if (datosMeta.contenido['DescriptionSugerido']) {
+				descripcion.push(datosMeta.contenido['DescriptionSugerido'].trim());
+				inputDescripcion.classList.add('sugerido');
+			}
+			if (descripcion.length > 0) {
+				descripcion = new Set(descripcion);
+				descripcion = [...descripcion];
+				inputDescripcion.value = descripcion.join("\n");
+			}
+			let makeRed = null;
+			let modelRed = null;
+			if(inputDescripcion.value && inputDescripcion.value != '' && inputDescripcion.value.includes('instagram.com')) {
+				makeRed = 'Red social';
+				modelRed = 'Instagram';
+			}
+			let claves = [];
+			if (datosMeta.contenido['Subject']) {
+				if(Array.isArray(datosMeta.contenido['Subject'])){
+					datosMeta.contenido['Subject'].forEach(clave => {
+						claves.push(clave.trim());
+					})
+				} else {
+					claves.push(datosMeta.contenido['Subject'].trim());
+				}
+			}
+			if (datosMeta.contenido['KeywordsSugerido']) {
+				if(Array.isArray(datosMeta.contenido['KeywordsSugerido'])){
+					datosMeta.contenido['KeywordsSugerido'].forEach(clave => {
+						claves.push(clave.trim());
+					});
+				} else {
+					claves.push(clave.trim());
+				}
+				inputClaves.classList.add('sugerido');
+			}
+
+			if (claves.length > 0) {
+				claves = new Set(claves);
+				claves = [...claves];
+				inputClaves.value = claves.join(", ");//.replace('conejita', 'usagimimi');
+			}
+
+			if (datosMeta.contenido['Copyright']) {
+				inputCopyright.value = datosMeta.contenido['Copyright'];
+			} else if (datosMeta.contenido['CopyrightSugerido']) {
+				inputCopyright.value = datosMeta.contenido['CopyrightSugerido'];
+				inputCopyright.classList.add('sugerido');
+			}
+			// --- Geolocalización ---
+			if (datosMeta.contenido['Location']) {
+				inputUbicacion.value = datosMeta.contenido['Location'];
+			} else if (datosMeta.contenido['LocationSugerido']) {
+				inputUbicacion.value = datosMeta.contenido['LocationSugerido'];
+				inputUbicacion.classList.add('sugerido');
+			}
+			let pais = null, estado = null, ciudad = null, codigoPais = null, infoGeo = null, titGeo = null, cc = null;
+			if(datosMeta.contenido['GPSPosition']) {
+				inputGPS.value = datosMeta.contenido['GPSPosition'].replace(', ', ',').replace(' ', ',');
+				infoGeo = document.createElement('fieldset');
+				infoGeo.open = true;
+				infoGeo.className = 'geolocalizacion';
+				titGeo = document.createElement('legend');
+				titGeo.innerText = 'Geolocalización';
+				infoGeo.append(titGeo);
+				formulario.insertBefore(infoGeo, inputRotacion);
+			} else if(datosMeta.contenido['GPSPositionSugerido']) {
+				inputGPS.value = datosMeta.contenido['GPSPositionSugerido'].replace(', ', ',').replace(' ', ',');
+				inputGPS.classList.add('sugerido');
+				infoGeo = document.createElement('fieldset');
+				infoGeo.open = true;
+				infoGeo.className = 'geolocalizacion';
+				titGeo = document.createElement('legend');
+				titGeo.innerText = 'Geolocalización';
+				infoGeo.append(titGeo);
+				formulario.insertBefore(infoGeo, inputRotacion);
+			}
+			if(datosMeta.contenido['City']) {
+				ciudad = document.createElement('div');
+				ciudad.className = 'ciudad';
+				ciudad.innerText = '📍 '+datosMeta.contenido['City']+', ';
+				infoGeo.append(ciudad);
+			} else if (datosMeta.contenido['CitySugerido']) {
+				ciudad = document.createElement('div');
+				ciudad.className = 'ciudad';
+				ciudad.innerText = '📍 '+datosMeta.contenido['CitySugerido']+', ';
+				ciudad.classList.add('sugerido');
+				infoGeo.append(ciudad);
+			}
+			if(datosMeta.contenido['State']) {
+				ciudad.append(datosMeta.contenido['State']);
+			} else if (datosMeta.contenido['StateSugerido']) {
+				ciudad.append(datosMeta.contenido['StateSugerido']);
+				ciudad.classList.add('sugerido');
+			}
+			if(datosMeta.contenido['CountryCode']) {
+				pais = document.createElement('div');
+				pais.classList.add('codigoPais', datosMeta.contenido
+				['CountryCode']);
+				pais.innerText = banderaEmoji(datosMeta.contenido
+				['CountryCode']) + ' ';
+				infoGeo.append(pais);
+			} else if (datosMeta.contenido['CountryCodeSugerido']) {
+				pais = document.createElement('div');
+				pais.classList.add('codigoPais', datosMeta.contenido
+				['CountryCodeSugerido'], 'sugerido');
+				pais.innerText = banderaEmoji(datosMeta.contenido
+				['CountryCodeSugerido']) + ' ';
+				infoGeo.append(pais);
+			}
+			if(datosMeta.contenido['Country']) {
+				pais.append(datosMeta.contenido['Country']);
+			} else if (datosMeta.contenido['CountrySugerido']) {
+				pais.classList.add('sugerido');
+				pais.append(datosMeta.contenido['CountrySugerido']);
+			}
+
+			if (datosMeta.contenido['Make']) {
+				inputMake.value = datosMeta.contenido['Make'];
+			} else if (datosMeta.contenido['MakeSugerido']) {
+				inputMake.value = datosMeta.contenido['MakeSugerido'];
+				inputMake.classList.add('sugerido');
+			} else if(makeRed) {
+				inputMake.value = makeRed;
+				inputMake.classList.add('sugerido');
+			}
+			if (datosMeta.contenido['Model']) {
+				inputModel.value = datosMeta.contenido['Model'];
+			} else if (datosMeta.contenido['ModelSugerido']) {
+				inputModel.value = datosMeta.contenido['ModelSugerido'];
+				inputModel.classList.add('sugerido');
+			} else if(modelRed) {
+				inputModel.value = modelRed;
+				inputModel.classList.add('sugerido');
+			}
+			if (datosMeta.contenido['Software']) {
+				inputSoftware.value = datosMeta.contenido['Software'];
+			}
+			if (datosMeta.contenido['Rotation']) {
+				const opcionRotacion = inputRotacion.querySelector(`option[value="${datosMeta.contenido['Rotation']}"]`);
+				if (opcionRotacion) {
+					opcionRotacion.selected = true;
+				}
+			}
+			if (datosMeta.contenido['Orientation']) {
+				const opcionRotacion = inputRotacion.querySelector(`option[value="${datosMeta.contenido['Orientation']}"]`);
+				if (opcionRotacion) {
+					opcionRotacion.selected = true;
+				}
+			}
+		} else {
+			console.info('No se encontraron metadatos para el archivo:', articulo.dataset.ruta);
+		}
+	} catch (error) {
+		console.error(error.message);
+	} finally {
+		inputGuardar.disabled = false;
+		if (miToken === metaToken && panelInfo.dataset.rutaActual === articulo.dataset.ruta) {
+			if(lista) panelInfo.append(lista);
+		}
+	}
+}
+async function leerMetadatosAudio(articulo) {
+	const miToken = ++metaToken;
+	const urlMetadatos = new URL(`${dominio}${raiz}/metadatos/`);
+	urlMetadatos.searchParams.set("r", articulo.dataset.ruta);
+	const urlMeta = urlMetadatos.pathname + urlMetadatos.search;
+	// Formulario
+	const formulario = document.createElement('form');
+	formulario.id = 'formularioMetadatos';
+	formulario.method = 'post';
+	formulario.action = 'api/metadatos/';
+
+	const campos = new Map();
+	campos.set('titulo', {'tipo':'text', 'titulo':'Título'});
+	campos.set('artista', {'tipo':'text', 'titulo':'Artista'});
+	campos.set('album', {'tipo':'text', 'titulo':'Álbum'});
+	campos.set('albumArtista', {'tipo':'text', 'titulo':'Álbum Artista'});
+	campos.set('compositor', {'tipo':'text', 'titulo':'Compositor'});
+	campos.set('genero', {'tipo':'text', 'titulo':'Género'});
+	campos.set('año', {'tipo':'number', 'titulo':'Año'});
+	campos.set('pista', {'tipo':'number', 'titulo':'Pista'});
+	campos.set('pistas', {'tipo':'number', 'titulo':'Pistas'});
+	campos.set('disco', {'tipo':'number', 'titulo':'Disco'});
+	campos.set('discos', {'tipo':'number', 'titulo':'Discos'});
+	campos.set('recopilacion', {'tipo':'checkbox', 'titulo':'Recopilación'});
+	campos.set('explicito', {'tipo':'checkbox', 'titulo':'Explícito'});
+	campos.set('ruta', {'tipo':'hidden', 'titulo':articulo.dataset.ruta});
+	campos.set('tipo', {'tipo':'hidden', 'titulo':'audio'});
+	campos.set('guardar', {'tipo':'submit', 'titulo': 'Guardar cambios'});
+	const inputs = new Map();
+	const fieldsets = new Map();
+	const legends = new Map();
+	campos.forEach((el, nombre) => {
+		if (el.tipo == 'submit') {
+			inputs.set(nombre, document.createElement('button'));
+			inputs.get(nombre).type = el.tipo;
+			inputs.get(nombre).title= el.titulo;
+		} else if (el.tipo == 'hidden') {
+			inputs.set(nombre, document.createElement('input'));
+			inputs.get(nombre).type = el.tipo;
+			inputs.get(nombre).name = nombre;
+			inputs.get(nombre).value = el.titulo;
+		} else {
+			inputs.set(nombre, document.createElement('input'));
+			inputs.get(nombre).type = el.tipo;
+			fieldsets.set(nombre, document.createElement('fieldset'));
+			legends.set(nombre, document.createElement('legend'));
+			legends.get(nombre).append(el.titulo + ':');
+			fieldsets.get(nombre).append(legends.get(nombre), inputs.get(nombre));
+			fieldsets.get(nombre).classList.add(nombre)
+		}
+		inputs.get(nombre).name = nombre;
+	});
+	inputs.get('guardar').textContent = '💾';
+	inputs.get('guardar').addEventListener('click', enviarMetadatos);
+	inputs.get('true').disabled = true;
+
+	const pistas = document.createElement('div');
+	pistas.className = 'pistas';
+	pistas.append('Pista ', inputs.get('pista'), ' de ', inputs.get('pistas'));
+	const discos = document.createElement('div');
+	discos.className = 'discos';
+	discos.append('Disco ', inputs.get('disco'), ' de ', inputs.get('discos'));
+	const pistasYDiscos = document.createElement('div');
+	pistasYDiscos.className = 'pistasYDiscos';
+	pistasYDiscos.append(pistas, discos);
+	const preRespuesta = document.createElement('pre');
+	preRespuesta.id = 'salida';
+
+	formulario.append(fieldsets.get('titulo'), fieldsets.get('artista'), fieldsets.get('album'), fieldsets.get('albumArtista'), fieldsets.get('compositor'), fieldsets.get('genero'), fieldsets.get('año'), pistasYDiscos, fieldsets.get('recopilacion'), fieldsets.get('explicito'), preRespuesta, inputs.get('ruta'), inputs.get('tipo'), inputs.get('guardar'));
+
+	const panelInfo = document.getElementById('contenidoPanelInformacion');
+	const salidaExiftool = panelInfo.querySelector('#salidaExiftool');
+	const formularioMetadatos = panelInfo.querySelector('#formularioMetadatos');
+	salidaExiftool?.remove();
+	formularioMetadatos?.remove();
+	panelInfo.append(formulario);
+	let lista = null;
+	try {
+		const respuestaMeta = await fetch(urlMeta, {signal: nuevaPeticion()});
+		if (miToken !== metaToken) return;
+		if(!respuestaMeta.ok) {
+			throw new Error(`Estado de respuesta: ${respuestaMeta.status}`);
+		}
+		const datosMeta = await respuestaMeta.json();
+
+		// Procesar los metadatos obtenidos
+		if(Object.keys(datosMeta.contenido).length > 0) {
+			lista = document.createElement('details');
+			lista.className = 'metadatos';
+			lista.id = 'salidaExiftool';
+			const summary = document.createElement('summary');
+			summary.textContent = 'Metadatos';
+			lista.append(summary);
+
+			for (const [meta, valor] of Object.entries(datosMeta.contenido)) {
+				if (meta.endsWith('Sugerido')) continue;
+				const elemento = document.createElement('div');
+				elemento.textContent = `${meta}: ${valor}`;
+				lista.append(elemento);
+			}
+
+			if(datosMeta.contenido['Title']) {
+				inputs.get('titulo').value = datosMeta.contenido['Title'];
+			}
+			if(datosMeta.contenido['Artist']) {
+				inputs.get('artista').value = datosMeta.contenido['Artist'];
+			}
+			if(datosMeta.contenido['Album']) {
+				inputs.get('album').value = datosMeta.contenido['Album'];
+			}
+			if(datosMeta.contenido['AlbumArtist']) {
+				inputs.get('albumArtista').value = datosMeta.contenido['AlbumArtist'];
+			}
+			if(datosMeta.contenido['Composer']) {
+				inputs.get('compositor').value = datosMeta.contenido['Composer'];
+			}
+			if(datosMeta.contenido['Genre']) {
+				inputs.get('genero').value = datosMeta.contenido['Genre'];
+			}
+			if(datosMeta.contenido['ContentCreateDate']) {
+				inputs.get('año').value = datosMeta.contenido['ContentCreateDate'];
+			}
+			if(datosMeta.contenido['TrackNumber']) {
+				const tracks = datosMeta.contenido['TrackNumber'].toString().split(' of ');
+				inputs.get('pista').value = tracks[0];
+				if(tracks[1]) {
+					inputs.get('pistas').value = tracks[1];
+				}
+			}
+			if(datosMeta.contenido['DiskNumber']) {
+				const disks = datosMeta.contenido['DiskNumber'].toString().split(' of ');
+				inputs.get('disco').value = disks[0];
+				if(disks[1]) {
+					inputs.get('discos').value = disks[1];
+				}
+			}
+			if(datosMeta.contenido['Compilation']) {
+				inputs.get('recopilacion').checked = true;
+			}
+			if(datosMeta.contenido['Rating'] && datosMeta.contenido['Rating'] == 1) {
+				inputs.get('explicito').checked = true;
+			}
+		} else {
+			console.info('No se encontraron metadatos en el archivo: ', articulo.dataset.ruta);
+		}
+	} catch (error) {
+		console.error(error.message);
+	} finally {
+		inputs.get('true').disabled = false;
+		if (miToken === metaToken && panelInfo.dataset.rutaActual === articulo.dataset.ruta) {
+			if(lista) panelInfo.append(lista);
+		}
+	}
+}
+async function enviarMetadatos(boton) {
+	boton.preventDefault();
+	const formulario = boton.target.form;
+	const datos = new FormData(formulario);
+	for (const [k, v] of datos.entries()) {
+		if (typeof v === 'string') datos.set(k, v.trim());
+	}
+
+	try {
+		const respuesta = await fetch(formulario.action, {
+			signal: nuevaPeticion(),
+			method: "POST",
+			body: datos,
+		});
+		const respuestaSalida = await respuesta.json();
+		const aBuscar = 'article[data-ruta="'+datos.get('ruta')+'"]';
+		const articulo = document.querySelector(aBuscar);
+		if(articulo) {
+			const formularioAnterior = document.getElementById('formularioMetadatos');
+			formularioAnterior?.remove();
+			await leerMetadatos(articulo);
+		}
+		const mostrarSalida = document.querySelector('#salida');
+		mostrarSalida.style.color = 'var(--text-success)';
+		mostrarSalida.innerText = respuestaSalida.datos;
+	} catch (e) {
+		console.error(e);
+		const mostrarSalida = document.querySelector('#salida');
+		mostrarSalida.style.color = 'red';
+		mostrarSalida.innerHTML = (e instanceof Error) ? e.message : String(e);
+	}
+}
+function mostrarMiniaturaEnPanel(srcMini, clase, formato, ruta) {
+	const panelMiniatura = document.querySelector('#columnaInformacion .vistaPrevia');
+	const maximaDimension = panelMiniatura.clientWidth;
+	panelMiniatura.className = 'vistaPrevia';
+	liberarMediaEn(panelMiniatura);
+	if (clase == 'video' && videoSoportado.includes(formato) && ruta){
+		const video = document.createElement('video');
+		video.poster = srcMini;
+		video.src = urlServir(ruta);
+		video.preload = 'metadata';
+		video.controls = true;
+		video.style.maxWidth = maximaDimension + 'px';
+		video.style.maxHeight = maximaDimension + 'px';
+		panelMiniatura.replaceChildren(video);
+	} else if (clase == 'audio' && audioMetadatos.includes(formato)){
+		const audio = document.createElement('audio');
+		audio.src = urlServir(ruta);
+		audio.preload = 'metadata';
+		audio.controls = true;
+		panelMiniatura.replaceChildren(audio);
+		panelMiniatura.style.backgroundImage = "url(" + srcMini + ")";
+	} else {
+		// Si es imagen o un video no soportado
+		const imagen = new Image();
+		imagen.src = srcMini;
+		imagen.style.maxWidth = maximaDimension + 'px';
+		imagen.style.maxHeight = maximaDimension + 'px';
+
+		panelMiniatura.replaceChildren(imagen);
+	}
+}
+async function borrarArchivo(boton) {
+	const dondeMostrar = boton.target.closest('#contenidoPanelInformacion');
+	const ruta = dondeMostrar.dataset.rutaActual;
+	const datos = new FormData();
+	datos.append("r", ruta);
+	datos.append("q", "borrar");
+	const mostrarRespuesta = document.createElement('div');
+	mostrarRespuesta.className = 'salida';
+	try {
+		const respuesta = await fetch('api/organizar/', {
+			signal: nuevaPeticion(),
+			method: 'POST',
+			body: datos,
+		});
+		if(!respuesta.ok) {
+			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+		}
+		const info = await respuesta.json();
+		mostrarRespuesta.style.color = 'var(--text-success)';
+		mostrarRespuesta.innerText = info.salida;
+
+		// Eliminar elemento del listado
+		const articulo = document.querySelector("#contenedorElementos article[data-ruta=\"" + ruta + "\"]");
+
+		articulo.remove();
+		if (articuloActivo === articulo) articuloActivo = null;
+		quitarMiniaturaDelPanel();
+		cerrarVisor();
+
+		// ¿Contenedor vacío?
+		const contenedor = document.getElementById('contenedorElementos');
+		if (contenedor.childElementCount === 0){
+			const vacio = document.createElement('div');
+			vacio.classList.add('vacio');
+			vacio.textContent = 'Ningún elemento.';
+			contenedor.append(vacio);
+			if(ruta.length > 0) {
+				const params = new URLSearchParams(window.location.search);
+				const rutaDir = params.get('ruta');
+				if(rutaDir){
+					const botonBorrar = document.createElement('button');
+					botonBorrar.dataset.ruta = rutaDir;
+					botonBorrar.innerText = 'Borrar directorio.';
+					botonBorrar.addEventListener('click', borrarDirectorio);
+					contenedor.append(botonBorrar);
+				}
+			}
+		}
+	} catch (e) {
+		console.warn(e.message);
+		mostrarRespuesta.style.color = 'red';
+		mostrarRespuesta.innerHTML = (e instanceof Error) ? e.message : String(e);
+	} finally {
+		dondeMostrar.append(mostrarRespuesta);
+	}
+}
+async function archivarMedia(boton) {
+	const dondeMostrar = boton.target.closest('#contenidoPanelInformacion');
+	const ruta = dondeMostrar.dataset.rutaActual;
+	const datos = new FormData;
+	datos.append("r", ruta);
+	datos.append("q", "archivar");
+	const mostrarRespuesta = document.createElement('div');
+	mostrarRespuesta.className = 'salida';
+
+	try {
+		const respuesta = await fetch('api/organizar/', {
+			signal: nuevaPeticion(),
+			method: 'POST',
+			body: datos,
+		});
+		if(!respuesta.ok) {
+			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+		}
+		const info = await respuesta.json();
+		mostrarRespuesta.style.color = 'var(--text-success)';
+		mostrarRespuesta.innerHTML = info.salida;
+
+		// Eliminar elemento del listado
+		const articulo = document.querySelector("#contenedorElementos article[data-ruta=\"" + ruta + "\"]");
+
+		articulo.remove();
+		if (articuloActivo === articulo) articuloActivo = null;
+		quitarMiniaturaDelPanel();
+		cerrarVisor();
+
+		// ¿Contenedor vacío?
+		const contenedor = document.getElementById('contenedorElementos');
+		if (contenedor.childElementCount === 0){
+			const vacio = document.createElement('div');
+			vacio.classList.add('vacio');
+			vacio.textContent = 'Ningún elemento.';
+			contenedor.append(vacio);
+			if(ruta.length > 0) {
+				const params = new URLSearchParams(window.location.search);
+				const rutaDir = params.get('ruta');
+				if(rutaDir){
+					const botonBorrar = document.createElement('button');
+					botonBorrar.dataset.ruta = rutaDir;
+					botonBorrar.innerText = 'Borrar directorio.';
+					botonBorrar.addEventListener('click', borrarDirectorio);
+					contenedor.append(botonBorrar);
+				}
+			}
+		}
+	} catch (e) {
+		console.warn(e.message);
+		mostrarRespuesta.style.color = 'red';
+		mostrarRespuesta.innerHTML = (e instanceof Error) ? e.message : String(e);
+	} finally {
+		dondeMostrar.append(mostrarRespuesta);
+	}
+}
+async function moverArchivo(boton) {
+	let nuevaUbicacion = prompt("Ruta a donde mover el archivo:");
+	if(nuevaUbicacion === null || nuevaUbicacion.toLowerCase === ""){
+		return
+	}
+	nuevaUbicacion = nuevaUbicacion.replace(/^\'+|\'+$/g, '');
+	nuevaUbicacion = nuevaUbicacion.replace('\\ ', '');
+	const dondeMostrar = boton.target.closest('#contenidoPanelInformacion');
+	const ruta = dondeMostrar.dataset.rutaActual;
+	const datos = new FormData();
+	datos.append("r", ruta);
+	datos.append("d", nuevaUbicacion);
+	datos.append("q", 'mover');
+	const mostrarRespuesta = document.createElement('div');
+	mostrarRespuesta.className = 'salida';
+
+	try {
+		const respuesta = await fetch('api/organizar/', {
+			signal: nuevaPeticion(),
+			method: 'POST',
+			body: datos,
+		});
+		if(!respuesta.ok) {
+			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+		}
+		const info = await respuesta.json();
+		mostrarRespuesta.style.color = 'var(--text-success)';
+		mostrarRespuesta.innerHTML = info.salida;
+
+		// Eliminar elemento del listado
+		const articulo = document.querySelector("#contenedorElementos article[data-ruta=\"" + ruta + "\"]");
+
+		articulo.remove();
+		if (articuloActivo === articulo) articuloActivo = null;
+		quitarMiniaturaDelPanel();
+		cerrarVisor();
+
+		// ¿Contenedor vacío?
+		const contenedor = document.getElementById('contenedorElementos');
+		if (contenedor.childElementCount === 0){
+			const vacio = document.createElement('div');
+			vacio.classList.add('vacio');
+			vacio.textContent = 'Ningún elemento.';
+			contenedor.append(vacio);
+			if(ruta.length > 0) {
+				const params = new URLSearchParams(window.location.search);
+				const rutaDir = params.get('ruta');
+				if(rutaDir){
+					const botonBorrar = document.createElement('button');
+					botonBorrar.dataset.ruta = rutaDir;
+					botonBorrar.innerText = 'Borrar directorio.';
+					botonBorrar.addEventListener('click', borrarDirectorio);
+					contenedor.append(botonBorrar);
+				}
+			}
+		}
+	} catch (e) {
+		console.warn(e.message);
+		mostrarRespuesta.style.color = 'red';
+		mostrarRespuesta.innerHTML = (e instanceof Error) ? e.message : String(e);
+	} finally {
+		dondeMostrar.append(mostrarRespuesta);
+	}
+}
+async function renombrarArchivo(boton) {
+	const dondeMostrar = boton.target.closest('#contenidoPanelInformacion');
+	const ruta = dondeMostrar.dataset.rutaActual;
+	const nombreOriginal = ruta.split(/[\\/]/).pop();
+	let nuevoNombre = prompt("Nuevo nombre de archivo:", nombreOriginal);
+
+	if(!nuevoNombre || nuevoNombre.toLowerCase === ""){
+		return
+	}
+	nuevoNombre = nuevoNombre.split(/[\\/]/).pop();
+	const articulo = document.querySelector("#contenedorElementos article[data-ruta=\"" + ruta + "\"]");
+	const ext = articulo.classList[1];
+	if(ext == 'activo' || ext == 'resaltado'){
+		ext = '';
+	}
+	const nuevaExtension = nuevoNombre.split('.').pop();
+	if(nuevaExtension.length > 4 || nuevaExtension.length < 2){
+		nuevoNombre = nuevoNombre + '.' + ext;
+	}
+	/*
+	if(!nuevoNombre.endsWith('.' + ext)) {
+		nuevoNombre = nuevoNombre + '.' + ext;
+	}*/
+
+	const datos = new FormData();
+	datos.append("r", ruta);
+	datos.append("d", nuevoNombre);
+	datos.append("q", 'renombrar');
+	const mostrarRespuesta = document.createElement('div');
+	mostrarRespuesta.className = 'salida';
+
+	try {
+		const respuesta = await fetch('api/organizar/', {
+			signal: nuevaPeticion(),
+			method: 'POST',
+			body: datos,
+		});
+		if(!respuesta.ok) {
+			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+		}
+		const info = await respuesta.json();
+		mostrarRespuesta.style.color = 'var(--text-success)';
+		mostrarRespuesta.innerHTML = info.salida;
+
+		// Actualizar elemento del listado
+		articulo.title = nuevoNombre;
+		const nombreAnterior = ruta.split(/[\\/]/).pop();
+		const nuevaRuta = ruta.replace(nombreAnterior, nuevoNombre);
+		articulo.dataset.ruta = nuevaRuta;
+		const nombreVisible = articulo.querySelector('header .nombre');
+		nombreVisible.innerText = nuevoNombre;
+		dondeMostrar.dataset.rutaActual = nuevaRuta;
+		const tituloInfo = dondeMostrar.querySelector('header.nombreArchivo');
+		tituloInfo.innerText = nuevoNombre;
+		const rutaFormulario = dondeMostrar.querySelector('input[name=ruta]');
+		rutaFormulario.value = nuevaRuta;
+		const ext = nuevoNombre.split(".").pop();
+		if(ext !== ''){
+			const extVisible = articulo.querySelector(".extension");
+			if(extVisible) {
+				extVisible.innerText = ext;
+			}
+		}
+	} catch (e) {
+		console.warn(e.message);
+		mostrarRespuesta.style.color = 'red';
+		mostrarRespuesta.innerHTML = (e instanceof Error) ? e.message : String(e);
+	} finally {
+		const salidaExistente = dondeMostrar.querySelector('.salida');
+		if(salidaExistente) {
+			salidaExistente.replaceWith(mostrarRespuesta);
+		} else {
+			const infoRapida = dondeMostrar.querySelector('.infoRapida');
+			infoRapida.after(mostrarRespuesta);
+		}
+	}
+}
+async function mostrarEnFinder(boton) {
+	const dondeMostrar = boton.target.closest('#contenidoPanelInformacion');
+	const ruta = dondeMostrar.dataset.rutaActual;
+	const datos = new FormData();
+	datos.append("r", ruta);
+	datos.append("q", 'abrir');
+	const mostrarRespuesta = document.createElement('div');
+	mostrarRespuesta.className = 'salida';
+	try {
+		const respuesta = await fetch('api/organizar/', {
+			signal: nuevaPeticion(),
+			method: 'POST',
+			body: datos,
+		});
+		if(!respuesta.ok) {
+			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+		}
+		const info = await respuesta.json();
+		mostrarRespuesta.style.color = 'var(--text-success)';
+		mostrarRespuesta.innerHTML = info.salida;
+	} catch (e) {
+		console.warn(e.message);
+		mostrarRespuesta.style.color = 'red';
+		mostrarRespuesta.innerHTML = (e instanceof Error) ? e.message : String(e);
+	} finally {
+		dondeMostrar.append(mostrarRespuesta);
+	}
+}
+function mostrarNombreEnPanel(elemento, clase = null, formato = null) {
+	const nombreArchivo = elemento.title;
+
+	if(formato == 'activo' || formato == 'resaltado') {
+		formato = null;
+	}
+
+	let peso = elemento.querySelector('.info');
+
+	if(peso && peso.lastChild && peso.lastChild.textContent){
+		peso = peso.lastChild.textContent;
+	} else {
+		peso = null;
+	}
+
+	const panelInfo = document.getElementById('contenidoPanelInformacion');
+	
+	const encabezado = document.createElement('header');
+	encabezado.textContent = nombreArchivo;
+	encabezado.className = 'nombreArchivo';
+
+	const infoRapida = document.createElement('div');
+	infoRapida.className = 'infoRapida';
+	infoRapida.append(encabezado);
+
+	const vistazo = document.createElement('div');
+	vistazo.className = 'vistazo';
+
+	let botones = null;
+	if(clase !== 'dir'){
+		// PENDIENTE: Agregar boton de acciones para organizar archivos
+		botones = document.createElement('footer');
+		botones.className = 'accionesArchivo';
+
+		const botonMostrar = document.createElement('button');
+		botonMostrar.name = 'mostrarEnFinder';
+		botonMostrar.innerText = '🗃️';
+		botonMostrar.title = 'Mostrar en Finder';
+		botonMostrar.addEventListener('click', mostrarEnFinder);
+		const botonBorrar = document.createElement('button');
+		botonBorrar.name = 'borrarArchivo';
+		botonBorrar.innerText = '🗑️';
+		botonBorrar.title = 'Eliminar.';
+		botonBorrar.addEventListener('click', borrarArchivo);
+		const botonMover = document.createElement('button');
+		botonMover.name = 'moverArchivo';
+		botonMover.innerText = '➚';
+		botonMover.title = 'Mover a…';
+		botonMover.addEventListener('click', moverArchivo);
+		const botonRenombrar = document.createElement('button');
+		botonRenombrar.name = 'renombrarArchivo';
+		botonRenombrar.innerText = '𝚰';
+		botonRenombrar.title = 'Renombrar archivo…';
+		botonRenombrar.addEventListener('click', renombrarArchivo);
+	
+		botones.append(botonMostrar,botonRenombrar,botonMover, botonBorrar);
+	}
+
+	if(clase) {
+		const extConocidas = {
+			srt: 'Subtítulo SRT',
+			py: 'Código python',
+			php: 'Código PHP',
+			sh: 'Script de Shell',
+			cer: 'Certificado',
+			ico: 'Imagen de ícono de Windows',
+			// macOS
+			xcodeproj: 'Proyecto de Xcode',
+			tvlibrary: 'Biblioteca de TV',
+			imovielibrary: 'Biblioteca de iMovie',
+			fcpbundle: 'Biblioteca de Final Cut Pro',
+			musiclibrary: 'Biblioteca musical',
+		};
+		let clasePersonalizada = null;
+		if(clase == 'file'){
+			for(const [key, value] of Object.entries(extConocidas)) {
+				if(nombreArchivo.endsWith(`.${key}`)) {
+					clasePersonalizada = value;
+					break;
+				}
+			}
+		}
+		const extension = formato ? ` ${formato.toUpperCase()}` : '';
+		const tipos = {
+			dir: 'Carpeta',
+			file: clasePersonalizada ?? 'Archivo' + extension,
+			link: 'Alias',
+			image: 'Imagen' + extension,
+			video: 'Video' + extension,
+			audio: 'Archivo de audio' + extension,
+			exec: nombreArchivo.endsWith('.app') ? 'Aplicación' : 'Ejecutable',
+		};
+		if(tipos[clase]){
+			vistazo.append(tipos[clase]);
+		} else {
+			vistazo.append('Otro');
+		}
+		if(peso) vistazo.append(' - ', peso);
+	} else {
+		vistazo.append('Otro');
+		if(peso) vistazo.append(' - ', peso);
+	}
+	infoRapida.append(vistazo);
+	if (botones) {
+		infoRapida.append(botones);
+	}
+	panelInfo.replaceChildren(infoRapida);
+}
+function limpiarPanelInfo(){
+	const panelInfo = document.getElementById('contenidoPanelInformacion');
+	const div = document.createElement('div');
+	panelInfo.replaceChildren(div);
+	panelInfo.dataset.rutaActual = '';
+}
+function quitarMiniaturaDelPanel(clase = null, formato = null, ruta = null) {
+	if(formato === 'activo' || formato === 'resaltado') {
+		formato = null;
+	}
+	const panelMiniatura = document.querySelector('#columnaInformacion .vistaPrevia');
+	panelMiniatura.innerHTML = null;
+	panelMiniatura.className = 'vistaPrevia';
+	panelMiniatura.style.backgroundImage = '';
+	limpiarPanelInfo();
+
+	if (clase) {
+		panelMiniatura.classList.add(clase);
+		if(clase == 'audio' && audioSoportado.includes(formato) && ruta){
+			const audio = document.createElement('audio');
+			audio.src = urlServir(ruta);
+			audio.controls = true;
+			panelMiniatura.replaceChildren(audio);
+		}else if(clase == 'video' && videoSoportado.includes(formato) && ruta){
+			const video = document.createElement('video');
+			video.src = urlServir(ruta);
+			video.preload = 'metadata';
+			video.controls = true;
+			panelMiniatura.replaceChildren(video);
+		}
+	} else {
+		panelMiniatura.classList.add('vacio');
+	}
+	if(formato){
+		const etiqueta = document.createElement('span');
+		etiqueta.innerText = formato;
+		etiqueta.classList.add('extension');
+		panelMiniatura.append(etiqueta);
+	}
+}
+function crearMiniatura(articulo, datos) {
+		const imgTag = new Image();
+		imgTag.draggable = false;
+		imgTag.height = datos.contenido.alto;
+		imgTag.width = datos.contenido.ancho;
+		imgTag.src = datos.contenido.url;
+		const figure = articulo.querySelector('.miniatura');
+		const maximaDimension = String(Number(figure.clientWidth) - 25);
+		imgTag.style.maxWidth = maximaDimension + 'px';
+		imgTag.style.maxHeight = maximaDimension + 'px';
+		figure.append(imgTag);
+		// Si este artículo es el que está en el panel, refrescar la vista previa
+		const panel = document.getElementById('contenidoPanelInformacion');
+		if (articuloActivo === articulo && panel.dataset.rutaActual === articulo.dataset.ruta) {
+			const ruta = articulo.dataset.ruta;
+			const clase = articulo.classList[0];
+			const formato = articulo.classList[1] && articulo.classList[1] !== 'resaltado' ? articulo.classList[1] : '';
+			mostrarMiniaturaEnPanel(imgTag.src, clase, formato, ruta);
+		}
+}
+function formatearDimensiones(ancho, alto){
+	const nf = new Intl.NumberFormat();
+	return nf.format(ancho) + '×' + nf.format(alto);
+}
+function agregarDimensiones(articulo, datos){
+	const elInfo = articulo.querySelector('header .info');
+	const agregar = document.createElement('div');
+	agregar.classList.add('mediaInfo');
+	let separador = '';
+	if(datos.contenido.ancho_original){
+		agregar.innerText = formatearDimensiones(datos.contenido.ancho_original, datos.contenido.alto_original);
+		separador = ' | ';
+	}
+	if(datos.contenido.duracion_legible) {
+		agregar.append(separador, datos.contenido.duracion_legible);
+	}
+
+	elInfo.insertBefore(agregar, elInfo.firstChild);
+}
+async function obtenerInfoMedia(articulo, tipo = 'image') {
+	const url = new URL(`${dominio}${raiz}/mini/`);
+	url.searchParams.set("r", articulo.dataset.ruta);
+
+	switch(tipo) {
+		case 'image': url.searchParams.set("tipo", "image"); break;
+		case 'video': url.searchParams.set("tipo", "video"); break;
+		case 'audio': url.searchParams.set("tipo", "audio"); break;
+		default: console.info("Tipo no soportado:", tipo); return;
+	}
+
+	const urlMini = url.pathname + url.search;
+
+	try {
+		const respuesta = await fetch(urlMini);
+		if(!respuesta.ok) {
+			if (respuesta.status >= 500){
+				articulo.classList.add('roto');
+			}
+			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+		}
+		const datos = await respuesta.json();
+		if(datos.contenido.url !== "") {
+			crearMiniatura(articulo, datos);
+		} else if(tipo == 'video') {
+			articulo.classList.add('soloAudio');
+		}
+		if(datos.contenido.ancho_original || datos.contenido.duracion_legible) {
+			let dimensiones = articulo.querySelector('.mediaInfo');
+			if(!dimensiones) {
+				agregarDimensiones(articulo, datos);
+			}
+		}
+
+	} catch (error) {
+		console.error(error.message);
+	}
+
+}
+async function crearObservador() {
+	if (observadorMedia){
+		observadorMedia.disconnect();
+	}
+	let contenedor = document.getElementById("contenedorElementos");
+	let media = contenedor.querySelectorAll(".image, .video, .audio");
+
+	const opcionesObservador = {
+		root: contenedor,
+		rootMargin: "0px",
+		threshold: 0.3,
+	};
+
+	observadorMedia = new IntersectionObserver((entradas, observador) => {
+		entradas.forEach((entrada) => {
+			if (entrada.isIntersecting) {
+				const articulo = entrada.target;
+				if(articulo.classList.contains('image')) {
+					obtenerInfoMedia(articulo);
+				} else if (articulo.classList.contains('video')) {
+					obtenerInfoMedia(articulo, 'video');
+				} else if (articulo.classList.contains('audio')) {
+					obtenerInfoMedia(articulo, 'audio');
+				}
+				observador.unobserve(articulo);
+			}
+		});
+	}, opcionesObservador);
+
+	media.forEach((media) => {
+		observadorMedia.observe(media);
+	});
+}
+function actualizarUrl(ruta = null, orden = null, asc = null){
+	let estado = {};
+	let titulo = '';
+
+	if(ruta){
+		let parametros = ruta.split('?');
+		if(parametros[1]){
+			parametros[1].split('&').forEach(p => {
+				let par = p.split('=');
+				estado[par[0]] = par[1];
+				if(par[0] == 'ruta') {
+					titulo = decodeURIComponent(par[1].replaceAll('+', ' ')).replaceAll('/', '›');
+				}
+			});
+		}
+		history.pushState(estado, "", ruta);
+	} else {
+		history.pushState({ruta: ""}, "", '?ruta=');
+	}
+	actualizarTitulo(titulo);
+
+}
+function actualizarTitulo(titulo = '') {
+	if(titulo){
+		document.title = titulo + ' | ' + nombreApp;
+	} else {
+		document.title = nombreApp;
+	}
+}
+function crearUrlContenido(ruta=false, arbol = false, relativo = false) {
+	let urlContenido = new URL(dominio + raiz + endpointContenido);
+	const solicitud = new URLSearchParams(document.location.search);
+
+	if(ruta){
+		urlContenido.searchParams.set("ruta", ruta);
+	}
+	if (arbol){
+		urlContenido.searchParams.set("arc", "0");
+	} else {
+		if (solicitud.get("orden")) {
+			urlContenido.searchParams.set("orden", solicitud.get("orden"));
+		}
+		if (solicitud.get("asc") !== null) {
+			urlContenido.searchParams.set("asc", solicitud.get("asc"));
+		}
+	}
+
+	if(relativo) {
+		return urlContenido.search;
+	} else {
+		return urlContenido.pathname + urlContenido.search;
+	}
+}
+function actualizarFormRuta(ruta = ''){
+	const formulario = document.getElementById('ordenElementos');
+	const formRuta = formulario.querySelector('input[name="ruta"]');
+	if(ruta){
+		formRuta.value = ruta;
+	} else {
+		formRuta.value = '';
+	}
+}
+function mostrarBotonVolver(ruta = null) {
+	if (!ruta) {
+		const solicitud = new URLSearchParams(document.location.search);
+		if (solicitud.get("ruta")) {
+			ruta = solicitud.get("ruta");
+		} else {
+			return;
+		}
+	} else if(ruta.startsWith('?')) {
+		const tmpUrl = new URLSearchParams(ruta);
+		ruta = tmpUrl.get("ruta");
+	}
+	actualizarFormRuta(ruta);
+	// Procesar la ruta para eliminar el último directorio
+	const directorios = ruta.split('/');
+	const actual = directorios.pop();
+	const nuevaRuta = directorios.join('/');
+
+	// Verificar si el botón ya existe
+	const navegacion = document.getElementById('navegacionElementos');
+	let botonVolver = document.getElementById('botonVolver');
+	let nombreDirectorio = document.getElementById('nombreDirectorioActual');
+	if (botonVolver) {
+		// Si el botón existe, actualizar su dataset.url
+		botonVolver.title = 'Volver a ' + nuevaRuta;
+		botonVolver.dataset.ruta = nuevaRuta;
+	} else {
+		// Crear el botón con la nueva ruta
+		botonVolver = document.createElement('button');
+		botonVolver.id = 'botonVolver';
+		botonVolver.classList.add('navegacion');
+		botonVolver.innerText = '⬅️';
+		botonVolver.title = 'Volver a ' + nuevaRuta;
+		botonVolver.dataset.ruta = nuevaRuta;
+		botonVolver.addEventListener('click', abrirRuta);
+
+		navegacion.prepend(botonVolver);
+	}
+	if(nombreDirectorio) {
+		nombreDirectorio.innerText = actual;
+	} else {
+		// Agregar nombre actual despues del botón
+		const directorio = document.createElement('span');
+		directorio.id = 'nombreDirectorioActual';
+		directorio.innerText = actual;
+		botonVolver.after(directorio);
+	}
+
+}
+function limpiarContenido(){
+	clearTimeout(temporizadorClick);
+	articuloActivo = null;
+	mostrarCargando();
+	quitarMiniaturaDelPanel();
+}
+function contenidoFinally(objetivo, ruta = ''){
+	let tmp = document.getElementById('tempCargando');
+	if(tmp) tmp.remove();
+	actualizarUrl(ruta);
+	sincronizarArbol();
+
+	if(objetivo.children.length === 1) {
+		objetivo.querySelectorAll('.parpadeante').forEach(el=>{
+			el.remove();
+		});
+	}
+	if(objetivo.children.length === 0) {
+		const vacio = document.createElement('div');
+		vacio.classList.add('vacio');
+		vacio.textContent = 'Ningún elemento.';
+		objetivo.append(vacio);
+		if(ruta.length > 0) {
+			const params = new URLSearchParams(ruta);
+			const rutaDir = params.get('ruta');
+			if(rutaDir){
+				const botonBorrar = document.createElement('button');
+				botonBorrar.dataset.ruta = rutaDir;
+				botonBorrar.innerText = 'Borrar directorio.';
+				botonBorrar.addEventListener('click', borrarDirectorio);
+				objetivo.append(botonBorrar);
+			}
+		}
+	}
+	if (ruta.length > 0 && ruta.search(/ruta/) !== -1) {
+		mostrarBotonVolver(ruta);
+	} else {
+		const bVolver = document.getElementById('botonVolver');
+		if(bVolver) bVolver.remove();
+		actualizarFormRuta();
+	}
+}
+async function borrarDirectorio (event){
+	limpiarContenido();
+	const rutaBorrar = event.target.dataset.ruta;
+	
+	const directorios = rutaBorrar.split('/');
+	directorios.pop();
+	const rutaMostrar = directorios.join('/');
+
+	const datos = new FormData();
+	datos.append("r", rutaBorrar);
+	datos.append("q", 'borrar');
+	try {
+		const respuesta = await fetch('api/organizar/', {
+			signal: nuevaPeticion(),
+			method: 'POST',
+			body: datos,
+		});
+		if(!respuesta.ok) {
+			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+		}
+		//const info = await respuesta.json();
+		// Navegar a elemento superior
+		const objetivo = document.getElementById('contenedorElementos');
+		const ruta = crearUrlContenido(rutaMostrar);
+		const rutaBoton = crearUrlContenido(rutaMostrar, false, true);
+
+		try { await obtenerContenido(ruta, objetivo, false); }
+		catch(e) { console.error('borrarDirectorio() Error cargando contenido:', e); }
+		finally {contenidoFinally(objetivo, rutaBoton); }
+
+		// Eliminar del árbol si existe
+		const rama = document.querySelector('#arbolDirectorios .ramaMostrar[data-ruta="'+rutaBorrar+'"]');
+
+		if(rama) {
+			const aMarcar = rama.parentElement.closest('ul').previousElementSibling;
+
+			rama.parentElement.remove();
+			if (aMarcar) {
+				aMarcar.classList.add('activo');
+			}
+		}
+	} catch (e) {
+		console.warn(e.message);
+		return;
+	}
+
+}
+async function enviarOrden(formulario){
+	const formOrden = new FormData(formulario);
+	const ruta = formOrden.get('ruta');
+	const asc = formOrden.get('asc');
+	const orden = formOrden.get('orden');
+	const objetivo = document.getElementById("contenedorElementos");
+
+	limpiarContenido();
+
+	let rutaDatos = new URL(dominio + raiz + endpointContenido);
+	if(ruta) rutaDatos.searchParams.set('ruta', ruta);
+	if(asc) {
+		rutaDatos.searchParams.set('asc', '1');
+	} else {
+		rutaDatos.searchParams.set('asc', '0');
+	}
+	if(orden) rutaDatos.searchParams.set('orden', orden);
+	const rutaBoton = rutaDatos.search;
+	rutaDatos = rutaDatos.pathname + rutaDatos.search;
+
+	try { await obtenerContenido(rutaDatos, objetivo, false); }
+	catch(e) { console.error('enviarOrden() Error cargando contenido:', e); }
+	finally { contenidoFinally(objetivo, rutaBoton); }
+}
+// Serializa syncs para que ráfagas de navegación no dejen varios "activo" a la vez
+let syncToken = 0;
+
+async function sincronizarArbol(ruta = null) {
+	const origen = document.getElementById('arbolDirectorios');
+	if (!origen) return;
+
+	const myToken = ++syncToken;
+
+	// 1) Esperar a que el árbol esté cargado (solo pasa en la carga inicial)
+	if (origen.children.length === 0) {
+		await esperarCargaArbol(origen, 5000);
+		if (origen.children.length === 0) return;
+	}
+
+	// 2) Si nos pasan ruta null, leerla del URL (contenidoFinally la acaba de actualizar)
+	if (ruta === null) {
+		ruta = new URLSearchParams(window.location.search).get('ruta') ?? '';
+	}
+
+	// 3) Limpiar marcas previas
+	origen.querySelectorAll('button.activo').forEach(b => b.classList.remove('activo'));
+	if (!ruta) return;
+
+	// 4) Fast path: ¿el nodo ya está en el DOM? (típico al navegar desde el árbol)
+	const btnExistente = origen.querySelector(`.ramaMostrar[data-ruta="${CSS.escape(ruta)}"]`);
+	if (btnExistente) {
+		btnExistente.classList.add('activo');
+		btnExistente.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+		return;
+	}
+
+	// 5) Slow path: expandir ancestros uno a uno
+	const segmentos = ruta.split('/').filter(Boolean);
+	let contenedor = origen;
+	let rutaAcumulada = '';
+
+	for (let i = 0; i < segmentos.length; i++) {
+		if (myToken !== syncToken) return;  // otro sync nos reemplazó
+
+		rutaAcumulada = rutaAcumulada ? `${rutaAcumulada}/${segmentos[i]}` : segmentos[i];
+		const esUltimo = (i === segmentos.length - 1);
+
+		const nodo = buscarNodoDirecto(contenedor, rutaAcumulada);
+		if (!nodo) return;  // no está en el árbol (p. ej. la ruta ya no existe)
+
+		if (esUltimo) {
+			const btnMostrar = nodo.querySelector(':scope > .ramaMostrar');
+			if (btnMostrar) {
+				btnMostrar.classList.add('activo');
+				btnMostrar.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+			}
+			return;
+		}
+
+		// No es el último → hay que expandir esta rama para ver sus hijos
+		if (!nodo.classList.contains('expandida')) {
+			const btnToggle = nodo.querySelector(':scope > .ramaExpandir, :scope > .ramaContraer');
+			if (!btnToggle) return;
+			// expandirRama es async y hace su propio fetch; llamarlo directo con await
+			await expandirRama.call(btnToggle, null);
+		}
+		const subRama = nodo.querySelector(':scope > ul.subRama');
+		if (!subRama) return;
+		contenedor = subRama;
+	}
+}
+
+function buscarNodoDirecto(contenedor, ruta) {
+	for (const li of contenedor.children) {
+		if (li.tagName !== 'LI') continue;
+		const btn = li.querySelector(':scope > .ramaMostrar');
+		if (btn && btn.dataset.ruta === ruta) return li;
+	}
+	return null;
+}
+
+function esperarCargaArbol(origen, timeout = 5000) {
+	return new Promise(resolve => {
+		const obs = new MutationObserver(() => {
+			if (origen.children.length > 0) {
+				obs.disconnect();
+				resolve();
+			}
+		});
+		obs.observe(origen, { childList: true });
+		setTimeout(() => { obs.disconnect(); resolve(); }, timeout);
+	});
+}
+window.onload = async () => {
+	const formOrden = document.getElementById('ordenElementos');
+	formOrden.addEventListener("submit", (event) => {
+		event.preventDefault();
+		enviarOrden(formOrden);
+	});
+	obtenerContenido(crearUrlContenido('', true), document.getElementById("arbolDirectorios"));
+
+	const solicitud = new URLSearchParams(document.location.search);
+	const ruta = solicitud.get("ruta") ?? '';
+	const rutaBoton = crearUrlContenido(solicitud.get("ruta"), false, true);
+	const objetivo = document.getElementById("contenedorElementos");
+	// --- Click "seguro" ---
+	let ultimoClickTarget = null;
+	objetivo.addEventListener('click', (e) => {
+		const articulo = e.target.closest('article');
+		if (!articulo) return 
+
+		if (e.detail > 1 && articulo == ultimoClickTarget) return; // Segundo clic de doble clic
+		ultimoClickTarget = articulo;
+		clearTimeout(temporizadorClick);
+		temporizadorClick = setTimeout(() => seleccionarArticulo(articulo), RETRASO_CLICK);
+	});
+	objetivo.addEventListener('dblclick', (e) => {
+		const articulo = e.target.closest('article');
+		if (!articulo) return;
+		clearTimeout(temporizadorClick);
+		ultimoClickTarget = null;
+		if (articuloActivo) articuloActivo.classList.remove('activo');
+		articulo.classList.add('activo');
+		articuloActivo = articulo;
+		seleccionarArticulo(articulo, true);
+	})
+
+	try { await obtenerContenido(crearUrlContenido(ruta), objetivo, false); }
+	catch(e) { console.error('window.onload Error cargando contenido:', e); }
+	finally { contenidoFinally(objetivo, rutaBoton); }
+
+}
+
+window.addEventListener ('pagehide', () => {
+	clearTimeout(temporizadorClick);
+	observadorMedia?.disconnect();
+	controladorActual?.abort();
+	cerrarVisor();
+});

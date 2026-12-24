@@ -1,0 +1,30 @@
+:root{
+	--fuente-base: Menlo, Monaco, Consolas, "Cascadia Mono", "Ubuntu Mono", "DejaVu Sans Mono", "Liberation Mono", "JetBrains Mono", "Fira Code", Cousine, "Roboto Mono", "Courier New", Courier, monospace, system-ui;
+
+	--ancho-col-explora: 350px;
+	--ancho-col-info: 361px;
+
+	/* COLORES */
+	--fondo-base: #151517;
+	--fondo-columna: #1b1b1c;
+	--borde-columna: #ffffff0f;
+	--texto-base: #f9fafb;
+	--boton-color-activado: #43454a;
+	--boton-color-desactivado: #5686fe;
+	--boton-color-encima: #3964fe;
+	--fondo-vacio: #353638;
+	--fondo-visor: rgba(0,0,0,.9);
+
+	--color-resaltado: #138df8;
+	--outline-success: greenyellow;
+	--text-success: green;
+
+	--borde-icono:	-1px -1px 0 #f9fafb99,
+					1px -1px 0 #f9fafb99,
+					-1px 1px 0 #f9fafb99,
+					1px 1px 0 #f9fafb99,
+					-1px 0px 0 #f9fafb99,
+					1px 0px 0 #f9fafb99,
+					0px -1px 0 #f9fafb99,
+					0px 1px 0 #f9fafb99;
+}

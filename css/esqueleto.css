@@ -1,0 +1,133 @@
+html{padding:0;font-family:var(--fuente-base);font-size:16px;}
+html *{box-sizing: border-box;}
+body{
+	height:100vh;
+	max-height:100vh;
+	overflow:hidden;
+	display:grid;
+	grid-template-columns:var(--ancho-col-explora) 1fr var(--ancho-col-info);
+	grid-template-rows:100vh;
+	margin:0;
+	background-color:var(--fondo-base);
+	color:var(--texto-base);}
+
+figure{margin:0;}
+
+/* ---------- Columnas ---------- */
+.columna{
+	background-color: var(--fondo-columna);
+	position: relative;
+	min-height: 0;          /* permite encogerse dentro del grid de body */
+	overflow: hidden;       /* red de seguridad: nunca desborda el body */
+}
+.columna.izquierda{border-right:1px solid var(--borde-columna);}
+.columna.derecha{border-left:1px solid var(--borde-columna);}
+
+/* ---------- Columna izquierda ---------- */
+#columnaExploracion{
+	display:grid;
+	grid-template-rows: min-content minmax(0, 1fr);  /* antes: 1fr */
+}
+#panelExploracion{
+	display:grid;
+	grid-template-rows: min-content minmax(0, 1fr);  /* clave: antes 1fr */
+	gap:.5rem;
+	padding:.5rem 0 0;
+	min-height: 0;
+}
+.columna.izquierda header{padding-left:.5rem;}
+
+/* El árbol sí scrollea, el header queda fijo */
+#arbolDirectorios{
+	margin:0;
+	padding:0 0 0 .3rem;
+	list-style:none;
+	font-size:.9rem;
+	overflow: auto;         /* antes: scroll */
+	min-height: 0;
+}
+#arbolDirectorios ul{list-style:none;padding-left:.8rem;}
+.rama{padding:.2rem;white-space: nowrap;}
+
+
+/* ---------- Columna derecha ---------- */
+.columna .vistaPrevia{
+	aspect-ratio:1/1;
+	width:100%;
+	background:var(--fondo-vacio);
+	display:grid;
+	align-items:center;
+	justify-content:center;
+	position:relative;
+	background-size:cover;
+}
+.columna .vistaPrevia::before{
+	font-size: 4rem;
+}
+.columna .vistaPrevia.vacio::before{
+	content:"🫥"; opacity:.5; filter:grayscale();
+}
+
+#panelInformacion{
+	width: calc(var(--ancho-col-info) - 1px);
+	height: calc(100vh - calc(var(--ancho-col-info) - 1px));
+	overflow: hidden;
+}
+#contenidoPanelInformacion{
+	width: 100%;
+	height: 100%;
+	overflow: hidden;         /* sólo el contenido scrollea */
+}
+
+
+/* ---------- Main ---------- */
+main{
+	display:grid;
+	grid-template-rows: min-content minmax(0, 1fr) min-content; /* nav / section / footer */
+	min-height: 0;
+	overflow: hidden;
+}
+#contenedorElementos{
+	overflow: auto;
+	min-height: 0;
+	position:relative;
+}
+
+/* Paneles genéricos (sin cambios) */
+.panel{border-top:1px solid var(--borde-columna)}
+.panel header{font-size:.6rem;font-weight:100;text-transform:uppercase;}
+
+.vacio {
+	font-size: .69rem;
+	opacity: .3;
+}
+.sinSubdirectorios{
+	margin-top: .1rem;
+	border-radius: 6px;
+	border: 1px dotted var(--borde-columna);
+	padding: .3rem;
+	display: inline-block;
+}
+
+#nombreDirectorioActual{
+	padding:0 .5rem;
+	vertical-align: center;
+}
+
+#visor {
+	position:fixed;
+	top:0;
+	left:var(--ancho-col-explora);
+	right:var(--ancho-col-info);
+	bottom:0;
+	background-color:var(--fondo-visor);
+	z-index: 10;
+	display:grid;
+	align-items: center;
+	justify-items: center;
+	backdrop-filter: blur(10px) grayscale();
+}
+#visor img,
+#visor video{
+	max-height: 100vh;
+}
