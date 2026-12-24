@@ -601,7 +601,11 @@ function archivarMedia(string $origen): string {
 	endif;
 	$meses = [null, 'Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
-	list($año, $mes, $dia) = explode('-', explode('T', $fecha)[0]);
+	if(strpos($fecha,'T') !== false):
+		list($año, $mes, $dia) = explode('-', explode('T', $fecha)[0]);
+	else:
+		list($año, $mes, $dia) = explode(':', explode(' ', $fecha)[0]);
+	endif;
 	$destino = implode(DIRECTORY_SEPARATOR, [RUTA_RAIZ, 'Media', 'Feed', $año, $mes.'-'.$meses[ltrim($mes, '0')], $dia, basename($origen)]);
 	//varDump($destino, $vdt.__LINE__.' $destino');
 	$mensaje = moverArchivo($origen, $destino);

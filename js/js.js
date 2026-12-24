@@ -791,9 +791,15 @@ async function leerMetadatos(articulo) {
 			};
 
 			if(datosMeta.contenido['CreateDateSugerido']){
-				let fechaHora = datosMeta.contenido['CreateDateSugerido'].split('T');
-				inputFecha.value = fechaHora[0].trim();
-				if(datosMeta.contenido['CreateDate'] && datosMeta.contenido['CreateDate'].startsWith(datosMeta.contenido['CreateDateSugerido'])){
+				const createDateNorm    = normalizarFechaExiftool(datosMeta.contenido['CreateDate'] ?? '');
+				const createDateSugNorm = normalizarFechaExiftool(datosMeta.contenido['CreateDateSugerido']);
+
+				// "YYYY-MM-DD HH:mm:ss" → fecha y hora para los <input type=date/time>
+				const [fecha, hora] = createDateSugNorm.split(' ');
+				inputFecha.value = fecha ?? '';
+				inputHora.value  = hora  ?? '';
+
+				if(createDateNorm && createDateNorm.slice(0, createDateSugNorm.length) === createDateSugNorm){
 					const botonArchivar = document.createElement('button');
 					botonArchivar.name = 'archivarMedia';
 					botonArchivar.innerText = '🗂️';
@@ -807,13 +813,16 @@ async function leerMetadatos(articulo) {
 					inputFecha.classList.add('sugerido');
 					inputHora.classList.add('sugerido');
 				}
-				inputHora.value = fechaHora[1].trim();
 			}
 			if (datosMeta.contenido['OffsetTime']) {
 				inputOffset.value = datosMeta.contenido['OffsetTime'].trim();
 			} else if (datosMeta.contenido['OffsetTimeSugerido']) {
 				inputOffset.value = datosMeta.contenido['OffsetTimeSugerido'].trim();
 				inputOffset.classList.add('sugerido');
+			}
+			if (!inputOffset.value) {
+				const off = extraerOffsetDeFecha(datosMeta.contenido['CreateDateSugerido']);
+				if (off) inputOffset.value = off;
 			}
 
 			if (datosMeta.contenido['Title']) {
@@ -983,6 +992,25 @@ async function leerMetadatos(articulo) {
 			if(lista) panelInfo.append(lista);
 		}
 	}
+}
+// Normaliza los formatos de fecha de exiftool a "YYYY-MM-DD HH:mm:ss"
+//   "2020:05:03 06:13:00-06:00"  →  "2020-05-03 06:13:00"
+//   "2020-05-03T06:13:00"        →  "2020-05-03 06:13:00"
+function normalizarFechaExiftool(str) {
+	if (!str || typeof str !== 'string') return '';
+	return str
+		.trim()
+		// exiftool nativo: YYYY:MM:DD HH:mm:ss → YYYY-MM-DD HH:mm:ss
+		.replace(/^(\d{4}):(\d{2}):(\d{2})[ ](\d{2}):(\d{2}):(\d{2})/, '$1-$2-$3 $4:$5:$6')
+		// ISO 8601: T → espacio
+		.replace('T', ' ')
+		// offset final ±HH:MM (solo si va pegado al final)
+		.replace(/[+-]\d{2}:\d{2}$/, '')
+		.trim();
+}
+function extraerOffsetDeFecha(str) {
+	const m = String(str ?? '').match(/([+-]\d{2}:\d{2})$/);
+	return m ? m[1] : '';
 }
 async function leerMetadatosAudio(articulo) {
 	const miToken = ++metaToken;
