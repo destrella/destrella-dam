@@ -131,3 +131,13 @@ main{
 #visor video{
 	max-height: 100vh;
 }
+
+.mensajeVisor {
+	position:absolute;
+	bottom:50%;
+	background-color:var(--fondo-mensaje);
+	padding:.5rem;
+	backdrop-filter: blur(10px);
+	border-radius:5px;
+	font-size:1.2em;
+}

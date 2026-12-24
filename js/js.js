@@ -480,6 +480,9 @@ function abrirMedia(event) {
 	const visor = crearVisor();
 	visor.append(media);
 	objetivo.append(visor);
+	if (elemento === 'video' && !el.classList.contains('soloAudio')) {
+		visor.append(crearControlesFrame(media, el.dataset.ruta));
+	}
 
 	let eb = null;
 	if(el.id){
@@ -537,6 +540,152 @@ function agregarBotonesVisor (elemento, siguiente = true) {
 		}
 	}
 	return null;
+}
+function crearControlesFrame(video, rutaVideo) {
+	const contenedor = document.createElement('div');
+	contenedor.className = 'controlesFrame';
+
+	// Solo ofrecer formatos que el navegador pueda codificar
+	const formatos = [
+		{ mime: 'image/avif', ext: 'avif', label: 'AVIF', quality: 0.8 },
+		{ mime: 'image/webp', ext: 'webp', label: 'WEBP', quality: 0.9 },
+		{ mime: 'image/jpeg', ext: 'jpg',  label: 'JPG',  quality: 0.92 },
+		//PNG puede resultar excesivamente grande y fallar al enviar a guardar
+		//{ mime: 'image/png',  ext: 'png',  label: 'PNG'  },   // sin quality (lossless)
+	].filter(f => canvasSoportaMime(f.mime));
+
+	const selector = document.createElement('select');
+	selector.className = 'formatoFrame';
+	formatos.forEach(({ mime, label }) => {
+		const opt = document.createElement('option');
+		opt.value = mime;
+		opt.textContent = label;
+		selector.append(opt);
+	});
+	selector.addEventListener('click', (ev) => ev.stopPropagation()); 
+
+	const boton = document.createElement('button');
+	boton.className = 'capturarFrame';
+	boton.type = 'button';
+	boton.innerText = '📸';
+	boton.title = 'Extraer frame actual';
+	boton.addEventListener('click', async (ev) => {
+		ev.stopPropagation();
+		const formato = formatos.find(f => f.mime === selector.value);
+		if (formato) await capturarFrame(video, rutaVideo, formato);
+	});
+
+	contenedor.append(selector, boton);
+	contenedor.addEventListener('click', (ev) => ev.stopPropagation());
+	return contenedor;
+}
+function canvasSoportaMime(mime) {
+	const c = document.createElement('canvas');
+	c.width = c.height = 1;
+	try {
+		return c.toDataURL(mime).startsWith(`data:${mime}`);
+	} catch {
+		return false;
+	}
+}
+async function capturarFrame(video, rutaVideo, formato) {
+	if (!video || video.readyState < 2 /* HAVE_CURRENT_DATA */) {
+		alert('El video aún no está listo.');
+		return;
+	}
+	const t = video.currentTime;
+
+	// Nombre del frame: mismo directorio, mismo nombre base + posición + ext
+	const nombreVideo = rutaVideo.split('/').pop();
+	const nombreBase  = nombreVideo.replace(/\.[^.]+$/, '');   // quita extensión del video
+	const posicion    = t.toFixed(3);                           // "12.345"
+	const nombreFrame = `${nombreBase}_${posicion}s.${formato.ext}`;
+	const rutaFrame   = rutaVideo.replace(/[^/]+$/, nombreFrame);
+
+	// Draw al canvas al tamaño nativo del video
+	const canvas = document.createElement('canvas');
+	canvas.width  = video.videoWidth;
+	canvas.height = video.videoHeight;
+	if (canvas.width === 0 || canvas.height === 0) {
+		alert('El video no tiene imagen (¿solo audio?).');
+		return;
+	}
+	const ctx = canvas.getContext('2d');
+	ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+	// Codificar
+	const blob = await new Promise(resolve =>
+		canvas.toBlob(resolve, formato.mime, formato.quality)
+	);
+	if (!blob || blob.type !== formato.mime) {
+		alert(`El navegador no pudo codificar en ${formato.label}.`);
+		return;
+	}
+
+	// Subir
+	const datos = new FormData();
+	datos.append('r', rutaVideo);   // ruta video
+	datos.append('q', 'guardar-frame');
+	datos.append('d', rutaFrame);         // ruta destino
+	datos.append('frame', blob, nombreFrame);
+
+	try {
+		const respuesta = await fetch('api/organizar/', {
+			method: 'POST',
+			body: datos,
+		});
+		if (!respuesta.ok) throw new Error(`Estado: ${respuesta.status}`);
+		const info = await respuesta.json();
+		mostrarMensajeVisor(info.salida ?? `Frame guardado: ${nombreFrame}`, 'success');
+		agregarImagenArticle(rutaFrame, nombreFrame, formato.ext);
+	} catch (e) {
+		console.error(e);
+		mostrarMensajeVisor(`Error: ${e.message}`, 'error');
+	}
+}
+function mostrarMensajeVisor(texto, tipo = 'success') {
+	const visor = document.getElementById('visor');
+	if (!visor) return;
+	let msg = visor.querySelector('.mensajeVisor');
+	if (!msg) {
+		msg = document.createElement('div');
+		msg.className = 'mensajeVisor';
+		visor.append(msg);
+	}
+	msg.textContent = texto;
+	msg.style.color = tipo === 'error' ? 'red' : 'var(--text-success)';
+	clearTimeout(msg._t);
+	msg._t = setTimeout(() => msg.remove(), 3000);
+}
+function agregarImagenArticle(ruta, nombreArchivo, extension) {
+	if(ruta === '' || nombreArchivo === '' || extension == '') return;
+	console.log('ruta:', ruta, 'nombreArchivo:', nombreArchivo, 'extension:', extension);
+	const articulo = document.createElement('article');
+	articulo.classList.add('image', extension.toLowerCase());
+	articulo.dataset.ruta = ruta;
+	articulo.title = nombreArchivo;
+
+	const miniatura = document.createElement("figure");
+	miniatura.classList.add("miniatura");
+
+	const encabezado = document.createElement("header");
+	const nombre = document.createElement("div");
+	nombre.classList.add("nombre");
+	nombre.innerText = nombreArchivo;
+	const info = document.createElement("div");
+	info.classList.add("info");
+
+	encabezado.append(nombre, info);
+	articulo.append(miniatura, encabezado);
+
+	const bannerExtension = document.createElement("div");
+	bannerExtension.classList.add("extension");
+	bannerExtension.innerText = extension;
+	articulo.append(bannerExtension);
+
+	const objetivo = document.getElementById("contenedorElementos");
+	objetivo.prepend(articulo);
+	obtenerInfoMedia(articulo);
 }
 /* PENDIENTE: Solicitar una imagen temporal a tamaño completo para mostrar en el visor para los formatos de imagenes no soportadas
  CORREGIR: Creación de la URL para la petición fetch()

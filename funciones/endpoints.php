@@ -134,6 +134,9 @@ function construirRespuestaOrganizar(
 						throw new RuntimeException("Acción no implementada.", 422);
 				endswitch;
 				break;
+			case 'guardar-frame':
+				$body = guardarFrame($ruta, $destino);
+				break;
 			default:
 				throw new RuntimeException("Acción desconocida.", 422);
 		endswitch;

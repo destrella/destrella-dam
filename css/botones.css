@@ -81,3 +81,8 @@ label input[type="checkbox"]:checked + span{
 #visor .botonAnterior{
 	left: 1em;
 }
+
+.controlesFrame{
+	position:absolute;
+	top:1rem;
+}

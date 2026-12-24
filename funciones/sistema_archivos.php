@@ -704,6 +704,44 @@ function renombrarArchivo(string $origen, string $nuevoNombre): string {
 	endif;
 	return jsonUnescaped(['salida' => "Archivo renombrado con éxito: {$nuevoNombre}"]);
 }
+function guardarFrame(string $ruta, string $destino): string {
+
+	// 1) Validar ruta destino
+	$origen = expandirRuta($ruta) ?? '';
+	$rutaDestino = dirname($origen).DIRECTORY_SEPARATOR.basename($destino);
+
+	// 2) Validar extensión
+	$ext = strtolower(pathinfo($destino, PATHINFO_EXTENSION));
+	if (!in_array($ext, ['avif', 'png', 'webp', 'jpg', 'jpeg'], true)):
+		throw new RuntimeException('Extensión no permitida: ' . $ext, 400);
+	endif;
+
+	// 3) Validar upload
+	if (!isset($_FILES['frame']) || $_FILES['frame']['error'] !== UPLOAD_ERR_OK):
+		throw new RuntimeException('No se recibió el frame o hubo un error de subida', 400);
+	endif;
+
+	// 4) Directorio destino debe existir (es el mismo del video)
+	$dir = dirname($rutaDestino);
+	if(!is_dir($dir)):
+		throw new RuntimeException('El directorio destino no existe', 400);
+	endif;
+
+	// 5) Mover el archivo
+	if (!move_uploaded_file($_FILES['frame']['tmp_name'], $rutaDestino)):
+		throw new RuntimeException('No se pudo guardar el frame', 500);
+	endif;
+
+	$exiftool = rutaEjecutable('exiftool');
+	$comando = $exiftool . ' -overwrite_original -tagsFromFile ' . escapeshellarg($origen) . ' ' . escapeshellarg($rutaDestino);
+	$salida = [];
+	$codigo = 0;
+	exec($comando, $salida, $codigo);
+
+	return jsonUnescaped([
+		'salida' => 'Frame guardado: ' . basename($rutaDestino),
+	]);
+} 
 function borrarArchivoMacOS(string $archivo): string {
 	$vdt = basename(__FILE__).' borrarArchivoMacOS() ';
 	if(PHP_OS !== 'Darwin') throw new RuntimeException("Sistema operativo incompatible", 500);
