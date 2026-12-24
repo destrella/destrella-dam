@@ -799,19 +799,22 @@ async function leerMetadatos(articulo) {
 				inputFecha.value = fecha ?? '';
 				inputHora.value  = hora  ?? '';
 
-				if(createDateNorm && createDateNorm.slice(0, createDateSugNorm.length) === createDateSugNorm){
-					const botonArchivar = document.createElement('button');
-					botonArchivar.name = 'archivarMedia';
-					botonArchivar.innerText = '🗂️';
-					botonArchivar.title = 'Archivar media.';
-					botonArchivar.addEventListener('click', archivarMedia);
-					const botonMover = panelInfo.querySelector('.accionesArchivo button[name=moverArchivo]');
-					if(botonMover) {
-						botonMover.before(botonArchivar);
+				const botonArchivarExistente = panelInfo.querySelector('[name=archivarMedia]');
+				if(!botonArchivarExistente) {
+					if (createDateNorm && createDateNorm.slice(0, createDateSugNorm.length) === createDateSugNorm){
+						const botonArchivar = document.createElement('button');
+						botonArchivar.name = 'archivarMedia';
+						botonArchivar.innerText = '🗂️';
+						botonArchivar.title = 'Archivar media.';
+						botonArchivar.addEventListener('click', archivarMedia);
+						const botonMover = panelInfo.querySelector('.accionesArchivo button[name=moverArchivo]');
+						if(botonMover) {
+							botonMover.before(botonArchivar);
+						}
+					} else {
+						inputFecha.classList.add('sugerido');
+						inputHora.classList.add('sugerido');
 					}
-				} else {
-					inputFecha.classList.add('sugerido');
-					inputHora.classList.add('sugerido');
 				}
 			}
 			if (datosMeta.contenido['OffsetTime']) {
