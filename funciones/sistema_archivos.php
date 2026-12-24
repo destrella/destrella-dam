@@ -30,6 +30,7 @@ function obtenerContenido(
 	}
 
 	// 2. Resolver y validar la ruta solicitada
+	$ruta = trim($ruta);
 	$rutaReal = expandirRuta($ruta, $raiz);
 	if ($rutaReal === null) {
 		throw new RuntimeException("Ruta fuera de la raíz permitida o no resoluble: {$ruta}", 404);
@@ -190,6 +191,7 @@ function obtenerMiniatura(
 	string $raiz = RUTA_RAIZ,
 	string $cacheDir = CACHE_MINIS
 ): string {
+	$ruta = trim($ruta);
 	// 1. Resolver y validar la ruta solicitada
 	$rutaReal = expandirRuta($ruta, $raiz);
 	if ($rutaReal === null):
@@ -572,7 +574,7 @@ function obtenerMetadatos (string $ruta): string {
 function archivarMedia(string $origen): string {
 	$vdt = basename(__FILE__).' archivarMedia() ';
 	$mensaje = [];
-
+	$origen = trim($origen);
 	$origenReal = expandirRuta($origen);
 	if(!$origenReal) throw new RuntimeException("Ruta no resoluble: {$origen}", 404);
 	if(!is_file($origenReal)) throw new RuntimeException("El origen no es un archivo: {$origen}", 400);
@@ -616,6 +618,7 @@ function moverArchivo(string $origen, string $destino, $mini = true): string {
 	$vdt = basename(__FILE__).' moverArchivo() ';
 	$mensaje = [];
 
+	$origen = trim($origen);
 	$origenReal = expandirRuta($origen);
 	if(!$origenReal) throw new RuntimeException("Ruta no resoluble: {$origen}", 404);
 	if(!is_file($origenReal)) throw new RuntimeException("El origen no es un archivo: {$origen}", 400);
@@ -623,7 +626,7 @@ function moverArchivo(string $origen, string $destino, $mini = true): string {
 	if(strpos($destino, '..') !== false) throw new RuntimeException("Ruta destino irresoluble: {$destino}", 500);
 
 	$origen = str_replace(RUTA_RAIZ.DIRECTORY_SEPARATOR, '', $origen);
-	$destino = str_replace(RUTA_RAIZ.DIRECTORY_SEPARATOR, '', $destino);
+	$destino = str_replace(RUTA_RAIZ.DIRECTORY_SEPARATOR, '', trim($destino));
 	$origen = ltrim($origen, '~/');
 	$destino = ltrim($destino, '~/');
 
@@ -678,13 +681,14 @@ function moverArchivo(string $origen, string $destino, $mini = true): string {
 }
 function renombrarArchivo(string $origen, string $nuevoNombre): string {
 	$vdt = basename(__FILE__).' renombrarArchivo() ';
-
+	$origen = trim($origen);
 	$origenReal = expandirRuta($origen);
 
 	if(!$origenReal) throw new RuntimeException("Ruta no resoluble: {$origen}", 404);
 	if(!is_file($origenReal)) throw new RuntimeException("El origen no es un archivo: {$origen}", 400);
 	if(!is_readable($origenReal)) throw new RuntimeException("El archivo no es legible: {$origen}", 403);
 
+	$nuevoNombre = trim($nuevoNombre);
 	$nuevoNombreReal = dirname($origenReal) . DIRECTORY_SEPARATOR . basename($nuevoNombre);
 
 	if($origenReal === $nuevoNombreReal) throw new RuntimeException("El nuevo nombre es el mismo que el original: ".basename($nuevoNombre), 500);
@@ -703,6 +707,7 @@ function renombrarArchivo(string $origen, string $nuevoNombre): string {
 function borrarArchivoMacOS(string $archivo): string {
 	$vdt = basename(__FILE__).' borrarArchivoMacOS() ';
 	if(PHP_OS !== 'Darwin') throw new RuntimeException("Sistema operativo incompatible", 500);
+	$archivo = trim($archivo);
 	$rutaReal = expandirRuta($archivo);
 
 	if(!$rutaReal) throw new RuntimeException("Ruta no resoluble: {$archivo}", 404);
@@ -725,7 +730,7 @@ function borrarArchivoMacOS(string $archivo): string {
 }
 function borrarArchivoLinux(string $archivo): string {
 	$vdt = basename(__FILE__).' borrarArchivoLinux() ';
-
+	$archivo = trim($archivo);
 	$rutaReal = expandirRuta($archivo);
 
 	if(!$rutaReal) throw new RuntimeException("Ruta no resoluble: {$archivo}", 404);
@@ -748,7 +753,7 @@ function borrarArchivoLinux(string $archivo): string {
 }
 function eliminarArchivo(string $archivo): string {
 	$vdt = basename(__FILE__).' eliminarArchivo() ';
-
+	$archivo = trim($archivo);
 	$rutaReal = expandirRuta($archivo);
 
 	if(!$rutaReal) throw new RuntimeException("Ruta no resoluble: {$archivo}", 404);
@@ -775,6 +780,7 @@ function eliminarArchivo(string $archivo): string {
 function mostrarEnFinder(string $archivo): string {
 	$vdt = basename(__FILE__).' mostrarEnFinder() ';
 	if(PHP_OS !== 'Darwin') throw new RuntimeException("Sistema operativo incompatible", 500);
+	$archivo = trim($archivo);
 	$rutaReal = expandirRuta($archivo);
 
 	if(!$rutaReal) throw new RuntimeException("Ruta no resoluble: {$archivo}", 404);
