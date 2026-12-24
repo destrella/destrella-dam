@@ -1346,28 +1346,49 @@ async function enviarMetadatos(boton) {
 		if (typeof v === 'string') datos.set(k, v.trim());
 	}
 
+	// Helper: escribe en el <pre id="salida"> del formulario que disparó el guardado
+	const escribirSalida = (texto, esError = false) => {
+		const pre = formulario.querySelector('#salida');
+		if (!pre) return;
+		pre.style.color = esError ? 'red' : 'var(--text-success)';
+		pre.textContent = texto;
+	};
+
 	try {
 		const respuesta = await fetch(formulario.action, {
 			signal: nuevaPeticion(),
 			method: "POST",
 			body: datos,
 		});
-		const respuestaSalida = await respuesta.json();
-		const aBuscar = 'article[data-ruta="'+datos.get('ruta')+'"]';
-		const articulo = document.querySelector(aBuscar);
-		if(articulo) {
-			const formularioAnterior = document.getElementById('formularioMetadatos');
-			formularioAnterior?.remove();
-			await leerMetadatos(articulo);
+
+		// El backend siempre responde JSON, incluso en 500
+		let respuestaSalida;
+		try {
+			respuestaSalida = await respuesta.json();
+		} catch {
+			throw new Error(`Respuesta no válida del servidor (${respuesta.status})`);
 		}
-		const mostrarSalida = document.querySelector('#salida');
-		mostrarSalida.style.color = 'var(--text-success)';
-		mostrarSalida.innerText = respuestaSalida.datos;
+		// Cualquier no-2xx o un campo `error` en el JSON → error
+		if (!respuesta.ok || respuestaSalida.error) {
+			throw new Error(respuestaSalida.error ?? `Error del servidor (${respuesta.status})`);
+		}
+
+		// Éxito: refrescar metadatos desde el servidor
+		const aBuscar = 'article[data-ruta="' + CSS.escape(datos.get('ruta')) + '"]';
+		const articulo = document.querySelector(aBuscar);
+		if (articulo) {
+			await leerMetadatos(articulo);   // reemplaza el form; el <pre> original desaparece
+		}
+
+		// Tras leerMetadatos hay un <pre> nuevo dentro del form nuevo → buscarlo de nuevo
+		const preActual = document.querySelector('#salida');
+		if (preActual) {
+			preActual.style.color = 'var(--text-success)';
+			preActual.textContent = respuestaSalida.datos ?? 'Guardado.';
+		}
 	} catch (e) {
 		console.error(e);
-		const mostrarSalida = document.querySelector('#salida');
-		mostrarSalida.style.color = 'red';
-		mostrarSalida.innerHTML = (e instanceof Error) ? e.message : String(e);
+		escribirSalida((e instanceof Error) ? e.message : String(e), true);
 	}
 }
 function mostrarMiniaturaEnPanel(srcMini, clase, formato, ruta) {
