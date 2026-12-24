@@ -9,37 +9,16 @@ access_log
 error_log
 *.log
 
-# Dependencias y builds eventuales
-node_modules/
-vendor/
-dist/
-build/
-coverage/
-
 # Datos generados o privados
-datos/configuracion.json
-datos/*.sqlite
-datos/*.sqlite-*
-datos/*.db
-datos/*.db-*
-datos/yandex_cache/
-datos/duplicados_job_actual.json
-datos/duplicados_jobs/
-datos/duplicados_yandex_job_actual.json
-datos/duplicados_yandex_jobs/
-datos/duplicados_yandex_resumen.json
-datos/yandex_catalogo_job_actual.json
-datos/yandex_catalogo_jobs/
+datos/nombres.json
+datos/ubicaciones.json
+datos/origenes.json
 
 # Biblioteca multimedia y archivos operativos del DAM
-imgs/
-listas/
-.posters/
-.basura/
-.dtrash/
+pruebas/
 
 # Temporales
+.cache/
+.minis/
 *.tmp
-*.temp
-*.bak
-*.orig
+*_original
