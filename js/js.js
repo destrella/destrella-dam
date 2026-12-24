@@ -423,6 +423,9 @@ function manejarTeclasVisor(ev) {
 	const visor = document.getElementById('visor');
 	if (!visor) return;
 
+	// Si el foto está en un campo editable, dejar que las flechas hagan lo suyo
+	if (esCampoEditable(document.activeElement)) return;
+
 	if(ev.key === 'ArrowRight') {
 		const btn = visor.querySelector('.botonSiguiente');
 		if (btn) { ev.preventDefault(); btn.click(); }
@@ -432,6 +435,12 @@ function manejarTeclasVisor(ev) {
 	} else if (ev.key === 'Escape') {
 		cerrarVisor();
 	}
+}
+function esCampoEditable(el) {
+	if(!el) return false;
+	if(el.isContentEditable) return true;
+	const tag = el.tagName;
+	return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }
 function liberarMediaEn(contenedor){
 	contenedor.querySelectorAll('video, audio').forEach(m => {
