@@ -637,7 +637,7 @@ async function capturarFrame(video, rutaVideo, formato) {
 		if (!respuesta.ok) throw new Error(`Estado: ${respuesta.status}`);
 		const info = await respuesta.json();
 		mostrarMensajeVisor(info.salida ?? `Frame guardado: ${nombreFrame}`, 'success');
-		agregarImagenArticle(rutaFrame, nombreFrame, formato.ext);
+		agregarNuevaImagen(rutaVideo, rutaFrame, nombreFrame, formato.ext);
 	} catch (e) {
 		console.error(e);
 		mostrarMensajeVisor(`Error: ${e.message}`, 'error');
@@ -657,13 +657,14 @@ function mostrarMensajeVisor(texto, tipo = 'success') {
 	clearTimeout(msg._t);
 	msg._t = setTimeout(() => msg.remove(), 3000);
 }
-function agregarImagenArticle(ruta, nombreArchivo, extension) {
-	if(ruta === '' || nombreArchivo === '' || extension == '') return;
-	console.log('ruta:', ruta, 'nombreArchivo:', nombreArchivo, 'extension:', extension);
+function agregarNuevaImagen(rutaVideo, rutaImagen, nombreArchivo, extension) {
+	if(rutaImagen === '' || nombreArchivo === '' || extension == '') return;
+
 	const articulo = document.createElement('article');
 	articulo.classList.add('image', extension.toLowerCase());
-	articulo.dataset.ruta = ruta;
+	articulo.dataset.ruta = rutaImagen;
 	articulo.title = nombreArchivo;
+	articulo.id = "nuevaImagen-" + Math.ceil(Math.random() * 9999);
 
 	const miniatura = document.createElement("figure");
 	miniatura.classList.add("miniatura");
@@ -684,8 +685,18 @@ function agregarImagenArticle(ruta, nombreArchivo, extension) {
 	articulo.append(bannerExtension);
 
 	const objetivo = document.getElementById("contenedorElementos");
-	objetivo.prepend(articulo);
+	const actual = objetivo.querySelector('article[data-ruta="'+rutaVideo+'"]');
+	//objetivo.prepend(articulo);
+	actual.after(articulo);
 	obtenerInfoMedia(articulo);
+	const botonSiguiente = document.querySelector("#visor .botonSiguiente");
+	botonSiguiente.dataset.ruta = rutaImagen;
+	botonSiguiente.dataset.articleId = articulo.id;
+	if(tieneClase(botonSiguiente, ['video'])){
+		botonSiguiente.classList.replace('video', 'image');
+	} else if (tieneClase(botonSiguiente, ['audio'])) {
+		botonSiguiente.classList.replace('audio', 'image');
+	}
 }
 /* PENDIENTE: Solicitar una imagen temporal a tamaño completo para mostrar en el visor para los formatos de imagenes no soportadas
  CORREGIR: Creación de la URL para la petición fetch()
