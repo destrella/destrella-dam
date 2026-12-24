@@ -28,6 +28,44 @@ if($exiftool === null):
 	return json_encode(['datos' => null, 'error' => 'exiftool no encontrado.']);
 endif;
 
+/* ---- NORMALIZAR MP4 FRAGMENTADO (DASH) ----
+   Los vídeos DASH de Instagram son MP4 fragmentados (cajas moof/mdat)
+   con la caja meta como fullbox, y exiftool se niega a escribir en
+   ellos («Movie-Meta appears to be a fullbox»), incluso con -m.
+   Antes de tocar metadatos, se hace remux con ffmpeg -c copy a un
+   MP4 estándar, sin recodificar, y se reemplaza el original. */
+if(EXT_ARCHIVO === 'mp4'):
+	$esFragmentado = false;
+	$fh = @fopen($ruta, 'rb');
+	if($fh !== false):
+		// Las cajas moof aparecen tras el moov inicial; basta revisar
+		// el primer megabyte buscando el tipo de caja 'moof'.
+		$inicio = fread($fh, 1048576);
+		fclose($fh);
+		$esFragmentado = $inicio !== false && strpos($inicio, 'moof') !== false;
+	endif;
+	if($esFragmentado):
+		$ffmpeg = rutaEjecutable('ffmpeg');
+		if($ffmpeg !== null):
+			$temporal = $ruta . '.remux.mp4';
+			$mtime = @filemtime($ruta);
+			$comandoRemux = $ffmpeg . ' -nostdin -v error -y -i ' . escapeshellarg($ruta)
+				. ' -map 0 -c copy -movflags +faststart ' . escapeshellarg($temporal) . ' 2>&1';
+			$salidaRemux = [];
+			$codigoRemux = 1;
+			exec($comandoRemux, $salidaRemux, $codigoRemux);
+			if($codigoRemux === 0 && is_file($temporal) && filesize($temporal) > 0):
+				rename($temporal, $ruta);
+				if($mtime !== false):
+					touch($ruta, $mtime);
+				endif;
+			else:
+				@unlink($temporal);
+			endif;
+		endif;
+	endif;
+endif;
+
 $comando = $exiftool. ' -P -overwrite_original -charset utf8 ';
 if(EXT_ARCHIVO !== 'png'):
 	$comando .= '-IPTC:CodedCharacterSet=UTF8 ';
@@ -199,18 +237,18 @@ $codigo = 1;
 exec($comandoLimpiar .' && '.$comando, $salida, $codigo);
 //$salida['varDump'] = $dumpPost;
 // array_unshift($salida, $comando);
+$comandoVisible = str_replace([$exiftool, RUTA_RAIZ], ['exiftool', ''], $comando);
 if ($codigo !== 0):
 	$status = 500;
 	$salidaVisible = str_replace([$exiftool, RUTA_RAIZ], ['exiftool', ''], implode("\n", $salida));
 	$respuesta = jsonUnescaped([
 		'datos' => null,
-		'error' => $salidaVisible,
+		'error' => $comandoVisible."\n".$salidaVisible,
 	]);
 else:
 	$salida = array_unique($salida);
 	$salida = array_map('trim', $salida);
 	$status = 200;
-	$comandoVisible = str_replace([$exiftool, RUTA_RAIZ], ['exiftool', ''], $comando);
 	$salidaVisible = str_replace([$exiftool, RUTA_RAIZ], ['exiftool', ''], implode("\n", $salida));
 	$respuesta = jsonUnescaped([
 		'datos' => $comandoVisible."\n".$salidaVisible,
