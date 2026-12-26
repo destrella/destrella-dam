@@ -234,6 +234,23 @@ function obtenerMiniatura(
 	$mediaInfo = obtenerMediaInfo($rutaReal, $tipoSolicitado);
 	//varDump($mediaInfo, 'obtenerMiniatura $mediaInfo');
 
+	// Obtener claves para guardar en base de datos
+	$datos = json_decode(leerExiftool($rutaReal), true);
+	if($datos && isset($datos[0]['Subject']) && !empty($datos[0]['Subject'])):
+		if(!is_array($datos[0]['Subject'])):
+			$claves = [$datos[0]['Subject']];
+		else:
+			$claves = $datos[0]['Subject'];
+		endif;
+		$claves = array_values(array_unique(array_filter(
+			array_map('strval', $claves),
+			fn($c) => $c !== ''
+		)));
+		if(!empty($claves)):
+			guardarClaves($claves, $ruta);
+		endif;
+	endif;
+
 	if($mediaInfo && !array_key_exists('error', $mediaInfo)):
 		$respuesta['mime'] = $mediaInfo['mime'];
 		$respuesta['ancho_original'] = $mediaInfo[0];
@@ -667,14 +684,21 @@ function moverArchivo(string $origen, string $destino, $mini = true): string {
 		endif;
 	endif;
 
+	// Actualizar entrada en base de datos si existe
+	$mensajeCatalogo = '';
+	if(!actualizarRutas($origen, $destino)):
+		$mensajeCatalogo = "\n⚠️ No se pudo actualizar el catálogo.";
+	endif;
+
 	if(is_file($miniOrigen)):
 		$hashDestino = crearHash($destino);
-		try {renombrarArchivo($miniOrigen, $hashDestino);}
-		catch (Throwable $e) { $mensaje['salida'] = "Archivo movido con éxito. No se pudo actualizar la miniatura: {$e->getMessage()}";}
+		$miniDestino = CACHE_MINIS . DIRECTORY_SEPARATOR . $hashDestino;
+		try {renombrarArchivoFS($miniOrigen, $miniDestino);}
+		catch (Throwable $e) { $mensajeMiniatura = "\n⚠️ No se pudo actualizar la miniatura: {$e->getMessage()}";}
 	endif;
 
 	if(!isset($mensaje['salida'])):
-		$mensaje['salida'] = 'Archivo movido con éxito: '.$destino;
+		$mensaje['salida'] = 'Archivo movido con éxito: ' . $destino . $mensajeCatalogo . $mensajeMiniatura;
 	endif;
 
 	return jsonUnescaped($mensaje);
@@ -693,16 +717,17 @@ function renombrarArchivo(string $origen, string $nuevoNombre): string {
 
 	if($origenReal === $nuevoNombreReal) throw new RuntimeException("El nuevo nombre es el mismo que el original: ".basename($nuevoNombre), 500);
 
-	if(!rename($origenReal, $nuevoNombreReal)):
-		if(copy($origenReal, $nuevoNombreReal)):
-			if(!unlink($origenReal)):
-				return jsonUnescaped(['salida' => "Archivo {$nuevoNombre} creado. No se pudo borrar el original {$origen}"]);
-			endif;
-		else:
-			throw new RuntimeException("No se pudo renombrar el archivo: {$origen}", 500);
-		endif;
+	renombrarArchivoFS($origenReal, $nuevoNombreReal);
+
+	// Actualizar entrada en base de datos si existe
+	$nuevoNombre = str_replace(RUTA_RAIZ.DIRECTORY_SEPARATOR, '', $nuevoNombreReal);
+	// Actualizar entrada en base de datos si existe
+	$mensajeCatalogo = '';
+	if(!actualizarRutas($origen, $nuevoNombre)):
+		$mensajeCatalogo = "\n⚠️ No se pudo actualizar el catálogo.";
 	endif;
-	return jsonUnescaped(['salida' => "Archivo renombrado con éxito: {$nuevoNombre}"]);
+
+	return jsonUnescaped(['salida' => "Archivo renombrado con éxito: {$nuevoNombre}{$mensajeCatalogo}"]);
 }
 function guardarFrame(string $ruta, string $destino): string {
 

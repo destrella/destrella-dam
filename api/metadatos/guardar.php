@@ -156,8 +156,8 @@ if(!empty($claves)):
 			endif;
 		endif;
 	endforeach;
-	$claves = implode(';', $claves);
-	$comando .= ' -XPKeywords=' . escapeshellarg($claves);
+	$clavesComando = implode(';', $claves);
+	$comando .= ' -XPKeywords=' . escapeshellarg($clavesComando);
 endif;
 
 /* ---- COPYRIGHT ---- */
@@ -265,6 +265,8 @@ http_response_code($status);
 echo $respuesta;
 
 try {
+	// Guardar claves en base de datos
+	guardarClaves($claves, $rutaRecibida);
 	if($regenerarMini):
 		obtenerMiniatura($rutaRecibida, true);
 	endif;

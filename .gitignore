@@ -13,6 +13,8 @@ error_log
 datos/nombres.json
 datos/ubicaciones.json
 datos/origenes.json
+*.sqlite
+*.sqlite-*
 
 # Biblioteca multimedia y archivos operativos del DAM
 pruebas/
