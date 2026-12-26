@@ -1,8 +1,5 @@
 <?php
-define('DEBUG', true);
-//ob_start();
-require_once dirname(__DIR__, 2) . '/funciones/soporte.php';
-
+ob_start();
 try {
 	$ruta = $_POST['ruta'];
 	$rutaRecibida = $_POST['ruta'];
@@ -261,7 +258,7 @@ header('Cache-Control: no-store');
 
 http_response_code($status);
 
-//ob_end_clean();
+ob_end_clean();
 echo $respuesta;
 
 try {

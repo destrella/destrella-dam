@@ -26,9 +26,7 @@ if(!in_array($tipo, $tiposSoportados)):
 	exit;
 endif;
 
-require_once dirname(__DIR__, 2) . '/funciones/soporte.php';
-require_once dirname(__DIR__, 2) . '/funciones/sistema_archivos.php';
-require_once dirname(__DIR__, 2) . '/funciones/endpoints.php';
+require_once dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'incluir.php';
 
 emitirRespuestaJson(construirRespuestaMiniatura($ruta, $tipo, $recrear));
 ?>

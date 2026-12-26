@@ -1,5 +1,4 @@
 <?php
-
 const CLAVES_ORDEN_VALIDAS = [
 	'ruta', 'rutaNombre', 'rutaReal', 'nombreBase', 'nombreArchivo',
 	'tipo', 'peso', 'modificacion', 'creacion', 'extension',
@@ -83,8 +82,6 @@ function obtenerContenido(
 
 		try {
 			$tamano = $esDir ? null : $archivo->getSize();
-			$mtime = false;
-			// Mejor no mostrar fechas en la miniaturas
 			$mtime  = $archivo->getMTime();
 		} catch(RuntimeException) {
 			// Archivo eliminado entre la iteración y el stat
@@ -274,7 +271,7 @@ function obtenerMiniatura(
 	if(!$recrear):
 		$recrear = esHashObsoleto($nombreMini)??$recrear;
 	endif;
-	$recrear = true;
+	//$recrear = true;
 
 	if(is_file($rutaMini)
 	&& is_readable($rutaMini)
@@ -338,8 +335,9 @@ function obtenerMiniatura(
 
 	// Si el formato no fue soportado por gd, ej.: HEIC
 	// Convierte la imagen a PNG con sips
+	$fuenteSips = ($desdeVideo && is_file($rutaPng)) ? $rutaPng : $rutaReal;
 	$rutaPng = $rutaMini . '.png';
-	$rutaCreada = convertirImgConSips($rutaReal, $rutaPng, $nuevasDimensiones, 'png', true);
+	$rutaCreada = convertirImgConSips($fuenteSips, $rutaPng, $nuevasDimensiones, 'png', true);
 	$rutaCreada = json_decode($rutaCreada, true);
 	if (!$rutaCreada):
 		throw new RuntimeException('No se pudo convertir con sips: '.$ruta, 500);
@@ -518,7 +516,7 @@ function obtenerMetadatos (string $ruta): string {
 
 	if(isset($datos[0]['Subject'])):
 		$existente = $datos[0]['Subject'];
-		varDump($existente, '$existente');
+		//varDump($existente, '$existente');
 		if(is_array($existente)):
 			sort($existente);
 		else:
@@ -625,13 +623,13 @@ function archivarMedia(string $origen): string {
 	else:
 		list($año, $mes, $dia) = explode(':', explode(' ', $fecha)[0]);
 	endif;
-	$destino = implode(DIRECTORY_SEPARATOR, [RUTA_RAIZ, 'Media', 'Feed', $año, $mes.'-'.$meses[ltrim($mes, '0')], $dia, basename($origen)]);
+	$destino = implode(DIRECTORY_SEPARATOR, ['Media', 'Feed', $año, $mes.'-'.$meses[ltrim($mes, '0')], $dia, basename($origen)]);
 	//varDump($destino, $vdt.__LINE__.' $destino');
 	$mensaje = moverArchivo($origen, $destino);
 
 	return $mensaje;
 }
-function moverArchivo(string $origen, string $destino, $mini = true): string {
+function moverArchivo(string $origen, string $destino): string {
 	$vdt = basename(__FILE__).' moverArchivo() ';
 	$mensaje = [];
 
@@ -643,16 +641,16 @@ function moverArchivo(string $origen, string $destino, $mini = true): string {
 	if(strpos($destino, '..') !== false) throw new RuntimeException("Ruta destino irresoluble: {$destino}", 500);
 
 	$origen = str_replace(RUTA_RAIZ.DIRECTORY_SEPARATOR, '', $origen);
-	$destino = str_replace(RUTA_RAIZ.DIRECTORY_SEPARATOR, '', trim($destino));
-	$origen = ltrim($origen, '~/');
-	$destino = ltrim($destino, '~/');
+	if (str_starts_with($destino, RUTA_RAIZ)):
+		$destino = ltrim(substr($destino, strlen(RUTA_RAIZ)), DIRECTORY_SEPARATOR);
+	endif;
+
+	if (str_starts_with($origen, '~/')) $origen = substr($origen, 2);
+	if (str_starts_with($destino, '~/')) $destino = substr($destino, 2);
 
 	if(!str_starts_with($destino, RUTA_RAIZ)):
 		if(str_starts_with($destino, '/')):
 			throw new RuntimeException("Ruta destino irresoluble: {$destino}", 500);
-		elseif(str_starts_with($destino, '~/')):
-			$destinoReal = RUTA_RAIZ.ltrim($destino, '~');
-			$destino = ltrim($destino, '~/');
 		else:
 			$destinoReal = RUTA_RAIZ.DIRECTORY_SEPARATOR.$destino;
 		endif;
@@ -690,6 +688,7 @@ function moverArchivo(string $origen, string $destino, $mini = true): string {
 		$mensajeCatalogo = "\n⚠️ No se pudo actualizar el catálogo.";
 	endif;
 
+	$mensajeMiniatura = '';
 	if(is_file($miniOrigen)):
 		$hashDestino = crearHash($destino);
 		$miniDestino = CACHE_MINIS . DIRECTORY_SEPARATOR . $hashDestino;
@@ -703,6 +702,17 @@ function moverArchivo(string $origen, string $destino, $mini = true): string {
 
 	return jsonUnescaped($mensaje);
 }
+function renombrarArchivoFS(string $origenReal, string $destinoReal): void {
+	if (!rename($origenReal, $destinoReal)):
+		if (copy($origenReal, $destinoReal)):
+			if (!unlink($origenReal)):
+				throw new RuntimeException("Archivo {$destinoReal} creado. No se pudo borrar el original {$origenReal}");
+			endif;
+		else:
+			throw new RuntimeException("No se pudo renombrar el archivo: {$origenReal}", 500);
+		endif;
+	endif;
+}
 function renombrarArchivo(string $origen, string $nuevoNombre): string {
 	$vdt = basename(__FILE__).' renombrarArchivo() ';
 	$origen = trim($origen);
@@ -712,10 +722,12 @@ function renombrarArchivo(string $origen, string $nuevoNombre): string {
 	if(!is_file($origenReal)) throw new RuntimeException("El origen no es un archivo: {$origen}", 400);
 	if(!is_readable($origenReal)) throw new RuntimeException("El archivo no es legible: {$origen}", 403);
 
+	$origen = ltrim(str_replace(RUTA_RAIZ.DIRECTORY_SEPARATOR, '', $origen), '~/');
+
 	$nuevoNombre = trim($nuevoNombre);
 	$nuevoNombreReal = dirname($origenReal) . DIRECTORY_SEPARATOR . basename($nuevoNombre);
 
-	if($origenReal === $nuevoNombreReal) throw new RuntimeException("El nuevo nombre es el mismo que el original: ".basename($nuevoNombre), 500);
+	if($origenReal === $nuevoNombreReal) throw new RuntimeException("El nuevo nombre es el mismo que el original: ".basename($nuevoNombre), 422);
 
 	renombrarArchivoFS($origenReal, $nuevoNombreReal);
 
@@ -733,6 +745,8 @@ function guardarFrame(string $ruta, string $destino): string {
 
 	// 1) Validar ruta destino
 	$origen = expandirRuta($ruta) ?? '';
+	if (!$origen) throw new RuntimeException("Ruta no resoluble: {$ruta}", 404);
+	if (!is_file($origen)) throw new RuntimeException("El origen no es un archivo: {$ruta}", 400);
 	$rutaDestino = dirname($origen).DIRECTORY_SEPARATOR.basename($destino);
 
 	// 2) Validar extensión
@@ -762,9 +776,13 @@ function guardarFrame(string $ruta, string $destino): string {
 	$salida = [];
 	$codigo = 0;
 	exec($comando, $salida, $codigo);
+	$mensajeMetadatos = '';
+	if($codigo !== 0):
+		$mensajeMetadatos = "\n⚠️ No se pudieron copiar los metadatos.";
+	endif;
 
 	return jsonUnescaped([
-		'salida' => 'Frame guardado: ' . basename($rutaDestino),
+		'salida' => 'Frame guardado: ' . basename($rutaDestino) . $mensajeMetadatos,
 	]);
 } 
 function borrarArchivoMacOS(string $archivo): string {

@@ -1,6 +1,4 @@
 <?php
-$ruta = '/Users/destrella/Music/Piezo/My Recording.m4a';
-require_once dirname(__DIR__, 2) . '/funciones/soporte.php';
 $ffmpeg = rutaEjecutable('ffmpeg');
 if($ffmpeg === null):
 	return json_encode(['datos' => null, 'error' => 'ffmpeg no encontrado.']);

@@ -302,12 +302,12 @@ function convertirImgConSips(string $ruta, string $nuevaRuta, array $dimensiones
 		$comando .= ' --resampleHeightWidth '.$dimensiones[1].' '.$dimensiones[0];
 	endif;
 	$comando .= ' --out '.escapeshellarg($nuevaRuta);
-	varDump($comando, $vdt.__LINE__.' $comando');
+	//varDump($comando, $vdt.__LINE__.' $comando');
 
 	$salida = [];
 	$codigo = 1;
 	exec($comando . ' 2>&1', $salida, $codigo);
-	varDump($salida, $vdt.__LINE__.' $salida');
+	//varDump($salida, $vdt.__LINE__.' $salida');
 	if ($codigo !== 0):
 		@unlink($nuevaRuta);
 		if($tmp) @rename($tmp, $nuevaRuta);
@@ -337,7 +337,7 @@ function convertirImgConSips(string $ruta, string $nuevaRuta, array $dimensiones
  */
 function crearHash(string $ruta, string $algo = 'xxh128', bool $tiempo = true): string {
 	if(!in_array($algo, hash_algos())):
-		$algo = 'xxh3';
+		$algo = 'xxh128';
 	endif;
 	$hash = hash($algo, $ruta, false);
 	if($tiempo):
@@ -573,7 +573,7 @@ function extraerFramePosterVideo(string $rutaVideo, string $rutaPoster, float $s
 	$comando = array_merge($comando, $comando2);
 	$salida = [];
 	$codigo = 1;
-	varDump(comandoSeguro($comando), 'extraerFramePosterVideo $comando (seguro)');
+	//varDump(comandoSeguro($comando), 'extraerFramePosterVideo $comando (seguro)');
 	exec(comandoSeguro($comando) . ' 2>&1', $salida, $codigo);
 
 	return file_exists($rutaPoster) && filesize($rutaPoster) > 0;
@@ -679,12 +679,12 @@ function obtenerTiempoKeyframePoster(string $rutaAbsoluta, float $segundoObjetiv
 }
 function generarPosterVideo(array $info, string $rutaVideo, string $rutaPoster): bool
 {
-	varDump($info, 'generarPosterVideo() $info');
+	//varDump($info, 'generarPosterVideo() $info');
 	if(empty($info) || str_starts_with($info['mime'], 'image')):
 		return false;
 	endif;
-	varDump($rutaVideo, 'generarPosterVideo() $rutaVideo');
-	varDump($rutaPoster, 'generarPosterVideo() $rutaPoster');
+	//varDump($rutaVideo, 'generarPosterVideo() $rutaVideo');
+	//varDump($rutaPoster, 'generarPosterVideo() $rutaPoster');
 
 	$duracion = $info['duracion'];
 	$limite = $duracion > 0 ? max(0, $duracion - 0.15) : 0;
@@ -711,8 +711,8 @@ function generarPosterVideo(array $info, string $rutaVideo, string $rutaPoster):
 	$rutaFallback = $rutaPoster . '.fallback.png';
 	@unlink($rutaTemporal);
 	@unlink($rutaFallback);
-	varDump($rutaTemporal, 'generarPosterVideo() $rutaTemporal');
-	varDump($rutaFallback, 'generarPosterVideo() $rutaFallback');
+	//varDump($rutaTemporal, 'generarPosterVideo() $rutaTemporal');
+	//varDump($rutaFallback, 'generarPosterVideo() $rutaFallback');
 
 	foreach ($tiempos as $tiempo):
 		@unlink($rutaTemporal);
@@ -725,7 +725,7 @@ function generarPosterVideo(array $info, string $rutaVideo, string $rutaPoster):
 		if (posterPNGEsAprovechable($rutaTemporal)):
 			// No es necesario renombrar ya que con la extension es "temporal"
 			//@rename($rutaTemporal, $rutaPoster);
-			varDump($rutaTemporal, 'generarPosterVideo $rutaTemporal (candidato '.$tiempo.')');
+			//varDump($rutaTemporal, 'generarPosterVideo $rutaTemporal (candidato '.$tiempo.')');
 			@unlink($rutaFallback);
 			return true;
 		endif;
@@ -742,7 +742,7 @@ function generarPosterVideo(array $info, string $rutaVideo, string $rutaPoster):
 		endif;
 		if (posterPNGEsAprovechable($rutaTemporal)):
 			//@rename($rutaTemporal, $rutaPoster);
-			varDump($rutaTemporal, 'generarPosterVideo $rutaTemporal (bloque "fallback")');
+			//varDump($rutaTemporal, 'generarPosterVideo $rutaTemporal (bloque "fallback")');
 			@unlink($rutaFallback);
 			return true;
 		endif;
@@ -818,15 +818,15 @@ function obtenerInformacionVideo(string $rutaVideo): array
 	$comando = [
 		$ffprobe, '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,nb_frames,avg_frame_rate,r_frame_rate,duration:format=duration', '-of', 'json', $rutaVideo
 	];
-	varDump(comandoSeguro($comando), 'obtenerInformacionVideo() $comando (seguro)');
+	//varDump(comandoSeguro($comando), 'obtenerInformacionVideo() $comando (seguro)');
 
 	$salida = $salidaCruda = [];
 	$codigo = 1;
 	exec(comandoSeguro($comando). ' 2>&1', $salidaCruda, $codigo);
-	varDump($salidaCruda, 'obtenerInformacionVideo $salidaCruda');
+	//varDump($salidaCruda, 'obtenerInformacionVideo $salidaCruda');
 	$salida = json_decode(implode("\n",$salidaCruda), true);
-	varDump($salida, 'obtenerInformacionVideo() $salida');
-	varDump($codigo, 'obtenerInformacionVideo $codigo');
+	//varDump($salida, 'obtenerInformacionVideo() $salida');
+	//varDump($codigo, 'obtenerInformacionVideo $codigo');
 	if($codigo !== 0 || !is_array($salida)):
 		return ['error' => $salidaCruda];
 	endif;
@@ -971,17 +971,21 @@ function leerFechaCreacion (string $ruta): ?string {
 function formatearFecha(int $timestamp): string {
 	return date('Y-m-d H:i:s', $timestamp);
 }
-function leerExiftool(string $ruta): ?string {
+function leerExiftool(string $ruta): string {
 	if(!is_file($ruta) || !is_readable($ruta)) return json_encode(['error'=>'El archivo no se ha encontrado o no es accesible.']);
 	$exiftool = rutaEjecutable('exiftool');
-	if(!$exiftool) return json_encode(['error'=>'exiftool no encontrado.']);
+	if(!$exiftool) return json_encode([null, 'error' => 'exiftool no encontrado.']);
 
-	$comando = implode(' ', [$exiftool, '-j -n -all:all ', escapeshellarg($ruta)]);
+	$comando = implode(' ', [
+		escapeshellarg($exiftool),
+		'-j -n -all:all ',
+		escapeshellarg($ruta)
+	]);
 	//varDump($comando, 'leerExiftool() $comando');
 	$salida = [];
 	$codigo = 1;
 	exec($comando, $salida, $codigo);
-	if($codigo !== 0) return json_encode(['error'=>$salida]);
+	if($codigo !== 0) return json_encode([null, 'error' => $salida]);
 
 	//varDump($salida, 'leerExiftool() - $salida');
 	return implode(PHP_EOL, $salida);
@@ -1046,7 +1050,7 @@ function normalizarFecha(string $texto): string {
 				$laFecha = trim($parte1) . '-' . trim($parte2) . '-' . trim($parte3);
 			else:
 				$laFecha = '20'.trim($parte3) . '-' . trim($parte2) . '-' . trim($parte1);
-				varDump($laFecha, '$laFecha');
+				//varDump($laFecha, '$laFecha');
 			endif;
 			$tiempo = explode('.', $hora);
 			$tiempo[0] = str_pad($tiempo[0], 2, '0', STR_PAD_LEFT);
@@ -1427,7 +1431,7 @@ function obtenerGeoExiftool(string $coordenadas): array {
 	// varDump($salida, $vdt.'$salida');
 	if($codigo != 0 || $salida[0] == 'NAME'):
 		$salida = implode("\n", $salida);
-		varDump($salida, $vdt.' salida fallida');
+		//varDump($salida, $vdt.' salida fallida');
 		$arreglo = json_decode($salida, true);
 		if($arreglo):
 			return $arreglo;
