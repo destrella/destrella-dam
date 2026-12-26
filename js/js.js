@@ -221,6 +221,166 @@ function fechaLegible(timestamp) {
 
 	return `${valores.yyyy}/${valores.m}/${valores.d} ${valores.h}:${valores.mi}:${valores.s}`;
 }
+async function mostrarArchivosConClave(ev) {
+	limpiarContenido();
+	const lista = document.getElementById('listaPalabrasClave');
+	lista.querySelectorAll('button.activo').forEach(b => b.classList.remove('activo'));
+	ev.target.classList.add('activo');
+	const clave = ev.target.dataset.clave;
+	const orden = ev.target.dataset.orden??'asc';
+	// console.log(ev.target);
+	const objetivo = document.getElementById("contenedorElementos");
+	const url = raiz + '/claves/?p=' + encodeURIComponent(clave) + '&o=' + encodeURIComponent(orden);
+	try {
+		const respuesta = await fetch(url);
+		if(!respuesta.ok) {
+			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+		}
+		const datos = await respuesta.json();
+		if (datos.error) {
+			throw new Error(datos.error);
+		}
+		if (datos.contenido.length === 0) {
+			const articulo = document.createElement('article');
+			articulo.innerText = 'No se encontraron elementos con la palabra clave ' + clave;
+			objetivo.replaceChildren(articulo);
+			return;
+		}
+
+		let i = 1;
+		datos.contenido.forEach(el => {
+			const articulo = document.createElement("article");
+			articulo.id = `articulo-${i}`;
+			const tipo = el.clase_archivo;
+			const ext = el.formato_archivo;
+			articulo.classList.add(tipo, ext);
+			articulo.title = el.nombre_archivo;
+			articulo.dataset.ruta = el.ruta_archivo + '/' + el.nombre_archivo;
+
+			const miniatura = document.createElement("figure");
+			miniatura.classList.add("miniatura");
+
+			const encabezado = document.createElement("header");
+			const nombre = document.createElement("div");
+			nombre.classList.add("nombre");
+			nombre.innerText = el.nombre_archivo;
+			const info = document.createElement("div");
+			info.classList.add("info");
+			encabezado.append(nombre, info);
+			const bannerExtension = document.createElement("div");
+			bannerExtension.classList.add("extension");
+			bannerExtension.innerText = ext;
+			articulo.append(miniatura, encabezado, bannerExtension);
+
+			if(i == 1) {
+				objetivo.replaceChildren(articulo);
+			} else {
+				objetivo.appendChild(articulo);
+			}
+			i++;
+		});
+		const plural = (datos.total !== 1) ? 's' : '';
+		const cantidad = Number(datos.total).toLocaleString('en-MX');
+		const mensaje = `${cantidad} elemento${plural}.`;
+		const barraEstado = document.getElementById('barraEstado');
+		barraEstado.replaceChildren(mensaje);
+		crearObservador();
+	} catch (error) {
+		const articulo = document.createElement('article');
+		articulo.innerText = error.message;
+		objetivo.replaceChildren(articulo);
+		console.error(error.message);
+	} finally {
+		objetivo.classList.remove('parpadeante');
+	}
+}
+async function obtenerClaves() {
+	limpiarContenido();
+	const contenedor = document.getElementById('contenedorElementos');
+	contenedor.classList.remove('parpadeando');
+	contenedor.innerText = '';
+	const botones = document.querySelectorAll('#columnaExploracion .botonera button');
+	botones.forEach(b => {
+		b.disabled = false;
+		b.classList.remove('inactivo');
+	});
+	const boton = document.getElementById('botonEtiquetas');
+	boton.disabled = true;
+	boton.classList.add('inactivo');
+	const objetivo = document.getElementById('panelExploracion');
+	const titulo = document.createElement('header');
+	titulo.innerText = 'Palabras clave';
+	const ul = document.createElement('ul');
+	ul.id = 'listaPalabrasClave';
+	ul.classList.add('parpadeante');
+	ul.innerHTML = '<li>Cargando…</li>';
+	objetivo.replaceChildren(titulo, ul);
+	try {
+		const respuesta = await fetch(raiz + '/claves/');
+		if(!respuesta.ok) {
+			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+		}
+
+		const datos = await respuesta.json();
+		if (!datos.contenido || datos.contenido.length === 0) {
+			const mensajeVacio = 'No se encontraron palabras clave.';
+			const li = document.createElement('li');
+			li.className = 'vacio';
+			li.innerText = mensajeVacio;
+			ul.classList.remove('parpadeante');
+			ul.replaceChildren(li);
+			console.info(mensajeVacio);
+			return;
+		}
+
+		let i = 1;
+		datos.contenido.forEach(pc => {
+			const li = document.createElement('li');
+			li.className = 'rama';
+			const boton = document.createElement('button');
+			boton.dataset.clave = pc.clave;
+			boton.id = 'b' + i;
+			boton.innerText = '🏷️ ' + pc.clave + '(' + pc.total_archivos + ')';
+			boton.addEventListener('click', mostrarArchivosConClave);
+			li.append(boton);
+			if(i === 1) {
+				ul.replaceChildren(li);
+				ul.classList.remove('parpadeante');
+	
+			} else {
+				ul.append(li);
+			}
+			i++;
+		});
+		objetivo.replaceChildren(titulo, ul);
+		
+	} catch (error) {
+		console.error(error.message);
+	}
+}
+async function obtenerDirectorios() {
+	limpiarContenido();
+	const contenedor = document.getElementById('contenedorElementos');
+	contenedor.classList.remove('parpadeando');
+	contenedor.innerText = '';
+	const botones = document.querySelectorAll('#columnaExploracion .botonera button');
+	botones.forEach(b => {
+		b.disabled = false;
+		b.classList.remove('inactivo');
+	});
+	const boton = document.getElementById('botonDirectorio');
+	boton.disabled = true;
+	boton.classList.add('inactivo');
+	const objetivo = document.getElementById('panelExploracion');
+	const titulo = document.createElement('header');
+	titulo.innerText = 'Árbol de directorios';
+	const ul = document.createElement('ul');
+	ul.id = 'arbolDirectorios';
+	ul.classList.add('parpadeante');
+	ul.innerHTML = '<li>Cargando…</li>';
+	objetivo.replaceChildren(titulo, ul);
+	obtenerContenido(crearUrlContenido('', true), ul);
+}
 async function obtenerContenido(url, objetivo, arbol = true, nivel = 1) {
 
 	try {
@@ -285,7 +445,6 @@ async function obtenerContenido(url, objetivo, arbol = true, nivel = 1) {
 					const articulo = document.createElement("article");
 					articulo.id = `articulo-${i}`;
 					const tipo = String(el.tipo || '').trim().toLowerCase();
-					articulo.classList.add(el.tipo);
 					if (tipo) articulo.classList.add(tipo);
 
 
@@ -357,8 +516,7 @@ async function obtenerContenido(url, objetivo, arbol = true, nivel = 1) {
 			let cantidad = Number(datos.total).toLocaleString('en-MX');
 			const mensaje = `${cantidad} elemento${plural}.`;
 			const barraEstado = document.getElementById('barraEstado');
-			barraEstado.innerText = '';
-			barraEstado.append(mensaje);
+			barraEstado.replaceChildren(mensaje);
 			let mensajeError = '';
 			if (errorElemento) {
 				if (errorElemento > 1) {
@@ -1360,7 +1518,6 @@ async function enviarMetadatos(boton) {
 			method: "POST",
 			body: datos,
 		});
-
 		// El backend siempre responde JSON, incluso en 500
 		let respuestaSalida;
 		try {
@@ -1386,9 +1543,41 @@ async function enviarMetadatos(boton) {
 			preActual.style.color = 'var(--text-success)';
 			preActual.textContent = respuestaSalida.datos ?? 'Guardado.';
 		}
+
+		// Si está en la vista de palabras clave actualizar contenidos
+		let listaClaves = document.getElementById('listaPalabrasClave');
+		if(listaClaves) {
+			const activo = listaClaves.querySelector('button.activo');
+			let claveActiva = '';
+			if (activo) {
+				claveActiva = activo.dataset.clave;
+			}
+			await obtenerClaves();
+			listaClaves = document.getElementById('listaPalabrasClave');
+			console.log('listaClaves:', listaClaves);
+			console.log('claveActiva:', claveActiva);
+			if(listaClaves) {
+				const selector = '[data-clave="'+ claveActiva+'"]';
+				console.log('selector',selector);
+				const activar = listaClaves.querySelector(selector);
+				console.log('activar:', activar);
+				if(activar) {
+					activar.classList.add('activo');
+					activar.scrollIntoView('nearest');
+					activar.click();
+				} else {
+					limpiarContenido();
+					const contenedor = document.getElementById('contenedorElementos');
+					contenedor.classList.remove('parpadeando');
+					contenedor.innerText = '';
+				}
+			}
+
+		}
 	} catch (e) {
 		console.error(e);
 		escribirSalida((e instanceof Error) ? e.message : String(e), true);
+	} finally {
 	}
 }
 function mostrarMiniaturaEnPanel(srcMini, clase, formato, ruta) {
@@ -2283,6 +2472,21 @@ window.onload = async () => {
 		enviarOrden(formOrden);
 	});
 	obtenerContenido(crearUrlContenido('', true), document.getElementById("arbolDirectorios"));
+
+	const botonDirectorio = document.createElement('button');
+	botonDirectorio.innerText = '🗃️';
+	botonDirectorio.id = 'botonDirectorio';
+	botonDirectorio.className = 'pestaña';
+	botonDirectorio.disabled = true;
+	botonDirectorio.addEventListener('click', obtenerDirectorios);
+	const botonClaves = document.createElement('button');
+	botonClaves.innerText = '🏷️';
+	botonClaves.id = 'botonEtiquetas';
+	botonClaves.className = 'pestaña';
+	botonClaves.addEventListener('click', obtenerClaves);
+	const botonera = document.querySelector('#columnaExploracion .botonera');
+	botonera.prepend(botonDirectorio, botonClaves);
+
 
 	const solicitud = new URLSearchParams(document.location.search);
 	const ruta = solicitud.get("ruta") ?? '';

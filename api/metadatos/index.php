@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'incluir.php';
+
 if($_SERVER['REQUEST_METHOD'] === 'POST'):
 	require('guardar.php');
 	exit;
@@ -17,7 +19,6 @@ if(!is_string($ruta) || empty($ruta)):
 	exit;
 endif;
 
-require_once dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'incluir.php';
 
 emitirRespuestaJson(construirRespuestaMetadatos($ruta));
 ?>

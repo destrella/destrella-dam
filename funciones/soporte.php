@@ -331,17 +331,25 @@ function convertirImgConSips(string $ruta, string $nuevaRuta, array $dimensiones
 /**
  * Genera un hash combinando el algoritmo de hashing y la fecha de modificación del archivo.
  * @param string $ruta Ruta del archivo como una cadena.
- * @param string $algo Nombre del algoritmo de hash (por defecto 'xxh128').
  * @param bool $tiempo Si se incluye filemtime o no. (por defecto true).
+ * @param string $algo Nombre del algoritmo de hash (por defecto 'xxh128').
  * @return string Cadena combinada del hash y la fecha de modificación.
  */
-function crearHash(string $ruta, string $algo = 'xxh128', bool $tiempo = true): string {
+function crearHash(string $ruta, bool $tiempo = true, string $algo = 'xxh128'): string {
 	if(!in_array($algo, hash_algos())):
 		$algo = 'xxh128';
 	endif;
 	$hash = hash($algo, $ruta, false);
 	if($tiempo):
-		$hash .= '-'.filemtime(RUTA_RAIZ.DIRECTORY_SEPARATOR.$ruta);
+		$prefijo = RUTA_RAIZ . DIRECTORY_SEPARATOR;
+		$rutaReal = str_starts_with($ruta, $prefijo)
+			? $ruta
+			: $prefijo . ltrim($ruta, DIRECTORY_SEPARATOR);
+		$mtime = @filemtime($rutaReal);
+		if($mtime === false):
+			throw new RuntimeException("crearHash(): no se pudo leer mtime de {$rutaReal}", 404);
+		endif;
+		$hash .= '-' . $mtime;
 	endif;
 	return $hash;
 }

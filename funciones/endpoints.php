@@ -140,10 +140,19 @@ function construirRespuestaOrganizar(
 			default:
 				throw new RuntimeException("Acción desconocida.", 422);
 		endswitch;
-		return [
-			'status' => 200,
-			'body' => $body,
-		];
+		return ['status' => 200, 'body' => $body];
+	} catch (Throwable $e) {
+		return construirRespuestaError($e);
+	}
+}
+function construirRespuestaClaves(string $clave, string $orden, string $columna): array {
+	try {
+		if(empty($clave)):
+			$body = listarClaves($columna, $orden);
+		else:
+			$body = listarArchivosConClave($clave, $orden);
+		endif;
+		return ['status' => 200, 'body' => $body];
 	} catch (Throwable $e) {
 		return construirRespuestaError($e);
 	}

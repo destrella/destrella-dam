@@ -3,14 +3,11 @@ ob_start();
 try {
 	$ruta = $_POST['ruta'];
 	$rutaRecibida = $_POST['ruta'];
-	//varDump($ruta, '$ruta');
 	$ruta = expandirRuta($ruta);
-
-
 } catch(Throwable $e) {
+	varDump($e);
 	return json_encode(['datos' => null, 'error' => 'Archivo no legible.']);
 }
-
 define('EXT_ARCHIVO', strtolower(pathinfo($ruta)['extension']));
 
 $tipo = $_POST['tipo'] ?? '';
@@ -238,18 +235,18 @@ $comandoVisible = str_replace([$exiftool, RUTA_RAIZ], ['exiftool', ''], $comando
 if ($codigo !== 0):
 	$status = 500;
 	$salidaVisible = str_replace([$exiftool, RUTA_RAIZ], ['exiftool', ''], implode("\n", $salida));
-	$respuesta = jsonUnescaped([
+	$respuesta = [
 		'datos' => null,
 		'error' => $comandoVisible."\n".$salidaVisible,
-	]);
+	];
 else:
 	$salida = array_unique($salida);
 	$salida = array_map('trim', $salida);
 	$status = 200;
 	$salidaVisible = str_replace([$exiftool, RUTA_RAIZ], ['exiftool', ''], implode("\n", $salida));
-	$respuesta = jsonUnescaped([
+	$respuesta = [
 		'datos' => $comandoVisible."\n".$salidaVisible,
-	]);
+	];
 endif;
 
 header('Content-Type: application/json; charset=utf-8');
@@ -259,18 +256,23 @@ header('Cache-Control: no-store');
 http_response_code($status);
 
 ob_end_clean();
-echo $respuesta;
 
 try {
 	// Guardar claves en base de datos
-	guardarClaves($claves, $rutaRecibida);
+	if(!is_array($claves)) $claves = [$claves];
+	if (guardarClaves($claves, $rutaRecibida)):
+		$respuesta['datos'] .= "\nBase de datos actualizada.";
+	else:
+		$respuesta['datos'] .= "\n⚠️ No se pudo actualizar la base de datos de palabras clave.";
+	endif;
 	if($regenerarMini):
-		obtenerMiniatura($rutaRecibida, true);
+		obtenerMiniatura($rutaRecibida, true, $tipo);
 	endif;
 	if(!empty($ubicacion) && !empty($geo) && $ubicacionEncontrada === false):
 		guardarUbicacion($ubicacion, $geo, $hashUbicacion);
 	endif;
 } catch (Throwable $e) {
-	//varDump($e);
+	$respuesta['error'] = $e->getMessage();
 }
+echo jsonUnescaped($respuesta);
 ?>

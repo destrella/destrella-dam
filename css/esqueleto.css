@@ -38,7 +38,8 @@ figure{margin:0;}
 .columna.izquierda header{padding-left:.5rem;}
 
 /* El árbol sí scrollea, el header queda fijo */
-#arbolDirectorios{
+#arbolDirectorios,
+#listaPalabrasClave{
 	margin:0;
 	padding:0 0 0 .3rem;
 	list-style:none;

@@ -192,7 +192,7 @@ function obtenerMiniatura(
 	// 1. Resolver y validar la ruta solicitada
 	$rutaReal = expandirRuta($ruta, $raiz);
 	if ($rutaReal === null):
-		throw new RuntimeException("Ruta fuera de la raíz permitida o no resoluble: {$ruta}", 404);
+		throw new RuntimeException("Ruta no resoluble: {$ruta}", 404);
 	endif;
 
 	// 2. Validar que la ruta expandida existe y es un archivo
@@ -229,7 +229,6 @@ function obtenerMiniatura(
 
 	// Obtener información multimedia
 	$mediaInfo = obtenerMediaInfo($rutaReal, $tipoSolicitado);
-	//varDump($mediaInfo, 'obtenerMiniatura $mediaInfo');
 
 	// Obtener claves para guardar en base de datos
 	$datos = json_decode(leerExiftool($rutaReal), true);
