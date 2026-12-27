@@ -1615,7 +1615,7 @@ async function enviarMetadatos(boton) {
 				console.log('activar:', activar);
 				if(activar) {
 					activar.classList.add('activo');
-					activar.scrollIntoView('nearest');
+					activar.scrollIntoView({behavior: 'smooth', block: "nearest"});
 					activar.click();
 				} else {
 					limpiarContenido();

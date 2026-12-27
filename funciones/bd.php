@@ -248,7 +248,7 @@ function listarArchivosConClave(string $clave, string $direccion = 'asc'): strin
 
 	try {
 		$stmt = $pdo->prepare(
-			'SELECT a.ruta_archivo, a.nombre_archivo, a.clase_archivo, a.formato_archivo
+			'SELECT a.id_archivo, a.ruta_archivo, a.nombre_archivo, a.clase_archivo, a.formato_archivo
 			FROM archivos a
 			JOIN archivos_claves ac ON a.id_archivo = ac.id_archivo
 			JOIN claves c ON c.id_clave = ac.id_clave
@@ -257,6 +257,17 @@ function listarArchivosConClave(string $clave, string $direccion = 'asc'): strin
 		);
 		$stmt->execute([$clave]);
 		$resultado = $stmt->fetchAll(PDO::FETCH_ASSOC);
+		foreach($resultado as $k => $a):
+			$archivo = RUTA_RAIZ . DIRECTORY_SEPARATOR . $a['ruta_archivo'] . DIRECTORY_SEPARATOR . $a['nombre_archivo'];
+			if (!is_file($archivo)):
+				$stmt = $pdo->prepare(
+					'DELETE FROM archivos WHERE id_archivo = ?'
+				);
+				$stmt->execute([$a['id_archivo']]);
+				unset($resultado[$k]);
+			endif;
+			$resultado = array_values($resultado);
+		endforeach;
 		$salida = ['contenido' => $resultado, 'total' => count($resultado)];
 	} catch (\PDOException $e) {
 		$salida = ['contenido' => null, 'error' => "Error al consultar la base de datos. [{$e->getCode()}] {$e->getMessage()}"];
