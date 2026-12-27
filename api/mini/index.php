@@ -27,6 +27,11 @@ if(!in_array($tipo, $tiposSoportados)):
 endif;
 
 require_once dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'incluir.php';
+$cacheDir = CACHE_MINIS;
+if(array_key_exists('grande', $_GET)):
+	$cacheDir = CACHE_DIR;
+endif;
 
-emitirRespuestaJson(construirRespuestaMiniatura($ruta, $tipo, $recrear));
+
+emitirRespuestaJson(construirRespuestaMiniatura($ruta, $tipo, $recrear, $cacheDir));
 ?>

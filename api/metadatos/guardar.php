@@ -266,7 +266,7 @@ try {
 		$respuesta['datos'] .= "\n⚠️ No se pudo actualizar la base de datos de palabras clave.";
 	endif;
 	if($regenerarMini):
-		obtenerMiniatura($rutaRecibida, true, $tipo);
+		obtenerVistaPrevia($rutaRecibida, true, $tipo);
 	endif;
 	if(!empty($ubicacion) && !empty($geo) && $ubicacionEncontrada === false):
 		guardarUbicacion($ubicacion, $geo, $hashUbicacion);

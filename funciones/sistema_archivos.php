@@ -4,7 +4,7 @@ const CLAVES_ORDEN_VALIDAS = [
 	'tipo', 'peso', 'modificacion', 'creacion', 'extension',
 ];
 const EXT_IMAGENES = ["jpg", "jpeg", "png", "gif", "bmp", "webp", "svg", "tiff", "ico", "heic", "avif", "psd", "tga", "jp2", "pict", "qtif", "sgi"];
-const EXT_AUDIOS = ["mp3", "wav", "aac", "flac", "ogg", "m4a", "wma", "aiff", "opus", "mid"];
+const EXT_AUDIOS = ["mp3", "wav", "aac", "flac", "ogg", "m4a", "wma", "aiff", "opus"];
 const EXT_VIDEOS = ["mp4", "avi", "mkv", "mov", "wmv", "flv", "webm", "m4v", "3gp", "3g2", "qt", "mts", "ts", "apng", "asf", "av1", "mpeg", "ogv", "swf"];
 const EXT_APPS = ["app", "sh", "exe"];
 define("CACHE_DIR", dirname(__DIR__) . DIRECTORY_SEPARATOR . '.cache');
@@ -181,12 +181,12 @@ function obtenerContenido(
 	);
 }
 
-function obtenerMiniatura(
+function obtenerVistaPrevia(
 	string $ruta,
-	bool $recrear = false,
 	string $tipoSolicitado = 'image',
+	bool $recrear = false,
+	string $cacheDir = CACHE_MINIS,
 	string $raiz = RUTA_RAIZ,
-	string $cacheDir = CACHE_MINIS
 ): string {
 	$ruta = trim($ruta);
 	// 1. Resolver y validar la ruta solicitada
@@ -203,12 +203,17 @@ function obtenerMiniatura(
 		throw new RuntimeException("El archivo no es legible: {$ruta}", 403);
 	endif;
 
+	$redimensionar = true;
+	if($cacheDir === CACHE_DIR):
+		$redimensionar = false;
+	endif;
+
 	$nombreMini = crearHash($ruta);
 	$rutaMini = $cacheDir . DIRECTORY_SEPARATOR . $nombreMini;
 	$aBorrar = dirname(__DIR__) . '/';
 	// 3. Comprueba se haya solicitado de una imagen, video o audio
 	if($tipoSolicitado == 'audio'):
-		$respuesta = json_decode(obtenerMiniaturaAudio($rutaReal, $rutaMini), true);
+		$respuesta = json_decode(obtenerVistaPreviaAudio($rutaReal, $rutaMini), true);
 		$respuesta['url'] = str_replace($aBorrar, '', $respuesta['url']);
 		$respuesta = ['contenido' => $respuesta];
 		return jsonUnescaped($respuesta);
@@ -297,11 +302,17 @@ function obtenerMiniatura(
 		$formatoActual = explode('/', $respuesta['mime'])[1];
 	else:
 		$puedeEscalar = true;
-		$nuevasDimensiones = dimensionesMiniatura($mediaInfo[0], $mediaInfo[1]);
 		$formatoActual = explode('/', $mediaInfo['mime'])[1];
 		$respuesta['mime'] = $mediaInfo['mime'];
-		$respuesta['ancho'] = $nuevasDimensiones[0];
-		$respuesta['alto'] = $nuevasDimensiones[1];
+		if($redimensionar):
+			$nuevasDimensiones = dimensionesMiniatura($mediaInfo[0], $mediaInfo[1]);
+			$respuesta['ancho'] = $nuevasDimensiones[0];
+			$respuesta['alto'] = $nuevasDimensiones[1];
+		else:
+			$nuevasDimensiones = [$mediaInfo[0], $mediaInfo[1]];
+			$respuesta['ancho'] = $mediaInfo[0];
+			$respuesta['alto'] = $mediaInfo[1];
+		endif;
 		if(array_key_exists('duracion', $mediaInfo) && !empty($mediaInfo['duracion'])):
 			$respuesta['duracion'] = $mediaInfo['duracion'];
 			$respuesta['duracion_legible'] = $mediaInfo['duracion_legible'];
@@ -351,7 +362,11 @@ function obtenerMiniatura(
 		$mediaInfo = obtenerMediaInfo($rutaPng);
 		// Dejamos la comprobación por cualquier cosa
 		if($mediaInfo):
-			$nuevasDimensiones = dimensionesMiniatura($mediaInfo[0], $mediaInfo[1]);
+			if($redimensionar):
+				$nuevasDimensiones = dimensionesMiniatura($mediaInfo[0], $mediaInfo[1]);
+			else:
+				$nuevasDimensiones = [$mediaInfo[0], $mediaInfo[1]];
+			endif;
 		endif;
 	endif;
 
@@ -682,12 +697,12 @@ function moverArchivo(string $origen, string $destino): string {
 	endif;
 
 	// Actualizar entrada en base de datos si existe
-	$mensajeCatalogo = '';
+	$mensajeCatalogo = "\nCatálogo actualizado.";
 	if(!actualizarRutas($origen, $destino)):
 		$mensajeCatalogo = "\n⚠️ No se pudo actualizar el catálogo.";
 	endif;
 
-	$mensajeMiniatura = '';
+	$mensajeMiniatura = "\nMiniatura actualizada.";
 	if(is_file($miniOrigen)):
 		$hashDestino = crearHash($destino);
 		$miniDestino = CACHE_MINIS . DIRECTORY_SEPARATOR . $hashDestino;
@@ -733,9 +748,21 @@ function renombrarArchivo(string $origen, string $nuevoNombre): string {
 	// Actualizar entrada en base de datos si existe
 	$nuevoNombre = str_replace(RUTA_RAIZ.DIRECTORY_SEPARATOR, '', $nuevoNombreReal);
 	// Actualizar entrada en base de datos si existe
-	$mensajeCatalogo = '';
+	$mensajeCatalogo = "\nCatálogo actualizado.";
 	if(!actualizarRutas($origen, $nuevoNombre)):
 		$mensajeCatalogo = "\n⚠️ No se pudo actualizar el catálogo.";
+	endif;
+
+	$mensajeMiniatura = "";
+	$hashOrigen = crearHash($origen);
+	$miniOrigen = CACHE_MINIS . DIRECTORY_SEPARATOR . $hashOrigen;
+	if(is_file($miniOrigen)):
+		$nuevaRuta = dirname($origen) .DIRECTORY_SEPARATOR . basename($nuevoNombre);
+		$hashDestino = crearHash($nuevaRuta);
+		$miniDestino = CACHE_MINIS . DIRECTORY_SEPARATOR . $hashDestino;
+		try {renombrarArchivoFS($miniOrigen, $miniDestino);}
+		catch (Throwable $e) { $mensajeMiniatura = "\n⚠️ No se pudo actualizar la miniatura: {$e->getMessage()}";}
+		$mensajeMiniatura = "\nMiniatura actualizada.";
 	endif;
 
 	return jsonUnescaped(['salida' => "Archivo renombrado con éxito: {$nuevoNombre}{$mensajeCatalogo}"]);

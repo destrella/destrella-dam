@@ -73,12 +73,13 @@ function construirRespuestaContenido(
 function construirRespuestaMiniatura(
 	string $ruta,
 	string $tipo = 'image',
-	bool $recrear = TRUE
+	bool $recrear = TRUE,
+	string $cacheDir = CACHE_MINIS,
 ): array {
 	try {
 		return [
 			'status' => 200,
-			'body' => obtenerMiniatura($ruta, $recrear, $tipo),
+			'body' => obtenerVistaPrevia($ruta, $tipo, $recrear, $cacheDir),
 		];
 	} catch (Throwable $e) {
 		return construirRespuestaError($e);

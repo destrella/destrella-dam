@@ -39,6 +39,8 @@ function seleccionarArticulo(articulo, doble = false) {
 			|| tieneClase(articulo, videoSoportado)
 			|| tieneClase(articulo, audioSoportado)) {
 				abrirMedia(articulo);
+		} else if (tieneClase(articulo, ['image', 'video'])) {
+			abrirMediaNoSoportada(articulo);
 		}
 	}
 }
@@ -641,35 +643,12 @@ function abrirMedia(event) {
 	if (elemento === 'video' && !el.classList.contains('soloAudio')) {
 		visor.append(crearControlesFrame(media, el.dataset.ruta));
 	}
-
-	let eb = null;
-	if(el.id){
-		eb = el;
-	} else if (el.dataset.articleId){
-		eb = objetivo.querySelector('#' + el.dataset.articleId);
-		// Actualizar elemento resaltado
-		if (articuloActivo !== eb) {
-			if (articuloActivo) articuloActivo.classList.remove('activo');
-			eb.classList.add('activo');
-			articuloActivo = eb;
-		}
-		resaltarElemento(eb);
-		eb.scrollIntoView({block: "nearest"});
-	}
-
-	if (eb) {
-		const botonSiguiente = agregarBotonesVisor(eb.nextElementSibling);
-		const botonAnterior = agregarBotonesVisor(eb.previousElementSibling, false);
-		if (botonAnterior) { visor.append(botonAnterior);}
-		if (botonSiguiente) { visor.append(botonSiguiente);}
-	}
-
+	navegaciónVisor(el, objetivo, visor);
 }
 function agregarBotonesVisor (elemento, siguiente = true) {
 	let el = elemento;
 	while (el) {
-		if(tieneClase(el, imagenSoportada)
-		|| tieneClase(el, videoSoportado)) {
+		if(tieneClase(el, ['image', 'video'])) {
 			const boton = document.createElement('button');
 			boton.dataset.ruta = el.dataset.ruta;
 			boton.dataset.articleId = el.id;
@@ -685,10 +664,18 @@ function agregarBotonesVisor (elemento, siguiente = true) {
 				boton.classList.add('botonAnterior');
 				boton.innerText = '⟪';
 			}
-			boton.addEventListener('click', (ev) => {
-				abrirMedia(ev);
-				ev.stopPropagation();
-			});
+			if(tieneClase(el, videoSoportado)
+			|| tieneClase(el, ['image'])) { 
+				boton.addEventListener('click', (ev) => {
+					abrirMedia(ev);
+					ev.stopPropagation();
+				});
+			} else if(tieneClase(el, ['video'])) {
+				boton.addEventListener('click', (ev) => {
+					abrirMediaNoSoportada(ev);
+					ev.stopPropagation();
+				});
+			}
 			return boton;
 		}
 		if(siguiente) {
@@ -858,18 +845,83 @@ function agregarNuevaImagen(rutaVideo, rutaImagen, nombreArchivo, extension) {
 }
 /* PENDIENTE: Solicitar una imagen temporal a tamaño completo para mostrar en el visor para los formatos de imagenes no soportadas
  CORREGIR: Creación de la URL para la petición fetch()
-async function abrirImagenNoSoportada(ruta) {
+*/
+async function abrirMediaNoSoportada(event) {
+	const articulo = obtenerBoton(this, event);
+	if (!articulo) return;
+	const url = new URL(`${dominio}${raiz}/mini/`);
+	url.searchParams.set("r", articulo.dataset.ruta);
+	url.searchParams.set("grande", "1");
+	if(articulo.classList.contains("image")) {
+		 url.searchParams.set("tipo", "image");
+	} else if(articulo.classList.contains("video")) {
+		url.searchParams.set("tipo", "video");
+	} else if(articulo.classList.contains("audio")) {
+		url.searchParams.set("tipo", "audio");
+	} else {
+		console.info("Tipo no soportado:", tipo);
+		return;
+	}
+
+	const ruta = url.pathname + url.search;
+
 	try {
-		const respuesta = await fetch(ruta, { signal: nuevaPeticion() });
+		const respuesta = await fetch(ruta);
 		if(!respuesta.ok) {
 			throw new Error(`Estado de respuesta: ${respuesta.status}`);
 		}
 		const datos = await respuesta.json();
+		if(datos.contenido.url != "") {
+			crearVistaPrevia(datos, articulo);
+		} else {
+			throw new Error(`URL de imagen ${ruta} vacía.`);
+		}
 	} catch (e) {
-		console.warn('No se pudo mostrar la imagen', ruta, e);
+		console.error('No se pudo mostrar la imagen', ruta, e);
 	}
 }
-*/
+function crearVistaPrevia(datos, articulo) {
+	const objetivo = document.getElementById('contenedorElementos');
+	const maximaDimension = objetivo.clientWidth;
+	const imgTag = new Image();
+
+	imgTag.height = datos.contenido.alto;
+	imgTag.width = datos.contenido.ancho;
+	imgTag.src = datos.contenido.url;
+	imgTag.style.height = 'auto';
+	imgTag.style.width = 'auto';
+	imgTag.style.maxWidth = maximaDimension + 'px';
+	imgTag.style.maxHeight = maximaDimension + 'px';
+	imgTag.addEventListener('click', (ev) => {ev.stopPropagation();});
+	cerrarVisor();
+	const visor = crearVisor();
+	visor.append(imgTag);
+	objetivo.append(visor);
+	navegaciónVisor(articulo, objetivo, visor);
+}
+function navegaciónVisor(articulo, objetivo, visor) {
+	let eb = null;
+	if(articulo.id) {
+		eb = articulo;
+	} else if(articulo.dataset.articleId) {
+		eb = objetivo.querySelector('#' + articulo.dataset.articleId);
+		if (articuloActivo !== eb) {
+			if (articuloActivo) articuloActivo.classList.remove('activo');
+			eb.classList.add('activo');
+			articuloActivo = eb;
+		}
+		resaltarElemento(eb);
+		eb.scrollIntoView({block: "nearest"});
+	}
+
+	if (eb) {
+		const botonSiguiente = agregarBotonesVisor(eb.nextElementSibling);
+		const botonAnterior = agregarBotonesVisor(eb.previousElementSibling, false);
+
+		if (botonAnterior) { visor.append(botonAnterior);}
+		if (botonSiguiente) { visor.append(botonSiguiente);}
+	}
+}
 async function resaltarElemento(articulo) {
 	const panel = document.getElementById('contenidoPanelInformacion');
 	if (panel.dataset.rutaActual === articulo.dataset.ruta) return;
@@ -1101,7 +1153,7 @@ async function leerMetadatos(articulo) {
 				if(fne === 'mp4' && (fte === 'm4a' || fte === 'm4v')){}
 				else if(fne === 'jpeg' && fte === 'jpg'){}
 				else {
-				const mostrarError = document.createElement('div');
+				const mostrarError = document.createElement('pre');
 				mostrarError.className = 'salida';
 				mostrarError.style.color = 'red';
 				mostrarError.innerHTML = 'La extensión del archivo "'+fne+'" no coincide con el tipo de archivo "'+fte+'".'
@@ -1396,7 +1448,7 @@ async function leerMetadatosAudio(articulo) {
 	});
 	inputs.get('guardar').textContent = '💾';
 	inputs.get('guardar').addEventListener('click', enviarMetadatos);
-	inputs.get('true').disabled = true;
+	inputs.get('guardar').disabled = true;
 
 	const pistas = document.createElement('div');
 	pistas.className = 'pistas';
@@ -1617,7 +1669,7 @@ async function borrarArchivo(boton) {
 	const datos = new FormData();
 	datos.append("r", ruta);
 	datos.append("q", "borrar");
-	const mostrarRespuesta = document.createElement('div');
+	const mostrarRespuesta = document.createElement('pre');
 	mostrarRespuesta.className = 'salida';
 	try {
 		const respuesta = await fetch('api/organizar/', {
@@ -1673,7 +1725,7 @@ async function archivarMedia(boton) {
 	const datos = new FormData;
 	datos.append("r", ruta);
 	datos.append("q", "archivar");
-	const mostrarRespuesta = document.createElement('div');
+	const mostrarRespuesta = document.createElement('pre');
 	mostrarRespuesta.className = 'salida';
 
 	try {
@@ -1737,7 +1789,7 @@ async function moverArchivo(boton) {
 	datos.append("r", ruta);
 	datos.append("d", nuevaUbicacion);
 	datos.append("q", 'mover');
-	const mostrarRespuesta = document.createElement('div');
+	const mostrarRespuesta = document.createElement('pre');
 	mostrarRespuesta.className = 'salida';
 
 	try {
@@ -1816,7 +1868,7 @@ async function renombrarArchivo(boton) {
 	datos.append("r", ruta);
 	datos.append("d", nuevoNombre);
 	datos.append("q", 'renombrar');
-	const mostrarRespuesta = document.createElement('div');
+	const mostrarRespuesta = document.createElement('pre');
 	mostrarRespuesta.className = 'salida';
 
 	try {
@@ -1871,7 +1923,7 @@ async function mostrarEnFinder(boton) {
 	const datos = new FormData();
 	datos.append("r", ruta);
 	datos.append("q", 'abrir');
-	const mostrarRespuesta = document.createElement('div');
+	const mostrarRespuesta = document.createElement('pre');
 	mostrarRespuesta.className = 'salida';
 	try {
 		const respuesta = await fetch('api/organizar/', {

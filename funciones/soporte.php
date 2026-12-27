@@ -1341,8 +1341,8 @@ function resolverGeoNominatim(float $lat, float $lon): array
 		'City' => $city,
 	];
 }
-function obtenerMiniaturaAudio(string $ruta, string $rutaMini): string {
-	$vdt = 'soporte.php obtenerMiniaturaAudio() ';
+function obtenerVistaPreviaAudio(string $ruta, string $rutaMini): string {
+	$vdt = 'soporte.php obtenerVistaPreviaAudio() ';
 	$rutaReal = expandirRuta($ruta);
 	if ($rutaReal === null):
 		throw new RuntimeException("Ruta fuera de la raíz permitida o no resoluble: {$ruta}", 404);
