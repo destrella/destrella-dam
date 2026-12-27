@@ -48,9 +48,8 @@ function abrirCatalogo(): ?PDO {
 		$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 		inicializarCatalogo($pdo);
 	} catch (\PDOException $e) {
-		trigger_error("Error al conectar al catálogo: [{$e->getCode()}] {$e->getMessage()}", E_USER_WARNING);
 		$fallo = true;
-		return null;
+		throw new RuntimeException("Error al conectar al catálogo. [{$e->getCode()} L{$e->getLine()} {$e->getMessage()}]", 500);
 	}
 
 	return $pdo;
@@ -131,12 +130,7 @@ function guardarClaves(array $claves, string $archivo): bool {
 
 	} catch (\PDOException $e) {
 		if ($pdo->inTransaction()) $pdo->rollBack();
-		trigger_error(
-			"Error al guardar las claves en la base de datos. " .
-			"[{$e->getCode()} L{$e->getLine()} {$e->getMessage()}]",
-			E_USER_WARNING
-		);
-		return false;
+		throw new RuntimeException("Error al guardar las claves en la base de datos. [{$e->getCode()} L{$e->getLine()} {$e->getMessage()}]", 500);
 	}
 }
 function actualizarRutas(string $rutaOriginal, string $rutaNueva): bool {
@@ -161,11 +155,7 @@ function actualizarRutas(string $rutaOriginal, string $rutaNueva): bool {
 		$stmt->execute([$idViejo]);
 		if (!$stmt->fetchColumn()) {
 			$pdo->rollBack();
-			trigger_error(
-				"No existe el archivo original en el catálogo: $rutaOriginal",
-				E_USER_WARNING
-			);
-			return false;
+			throw new RuntimeException("No existe el archivo original en el catálogo: {$rutaOriginal}", 404);
 		}
 
 		// 1) ¿Ya existe el destino? (archivo ya catalogado en otra ruta)
@@ -212,11 +202,7 @@ function actualizarRutas(string $rutaOriginal, string $rutaNueva): bool {
 
 	} catch (\PDOException $e) {
 		if ($pdo->inTransaction()) $pdo->rollBack();
-		trigger_error(
-			"Error al actualizar rutas en el catálogo. [{$e->getCode()} {$e->getMessage()}]",
-			E_USER_WARNING
-		);
-		return false;
+		throw new RuntimeException("Error al actualizar rutas en el catálogo. [{$e->getCode()} {$e->getMessage()}]", 500);
 	}
 }
 function listarClaves(string $columna = 'clave', string $orden = 'asc'): string {

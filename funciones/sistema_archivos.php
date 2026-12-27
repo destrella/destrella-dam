@@ -743,18 +743,26 @@ function renombrarArchivo(string $origen, string $nuevoNombre): string {
 
 	if($origenReal === $nuevoNombreReal) throw new RuntimeException("El nuevo nombre es el mismo que el original: ".basename($nuevoNombre), 422);
 
-	renombrarArchivoFS($origenReal, $nuevoNombreReal);
+	$hashOrigen = crearHash($origen);
+	try {
+		renombrarArchivoFS($origenReal, $nuevoNombreReal);
+	} catch (Throwable $e) {
+		return jsonUnescaped(["salida"=>null, "error"=>"No se pudo renombrar el archivo. {$e->getMessage()}"]);
+	}
 
 	// Actualizar entrada en base de datos si existe
 	$nuevoNombre = str_replace(RUTA_RAIZ.DIRECTORY_SEPARATOR, '', $nuevoNombreReal);
 	// Actualizar entrada en base de datos si existe
 	$mensajeCatalogo = "\nCatálogo actualizado.";
-	if(!actualizarRutas($origen, $nuevoNombre)):
-		$mensajeCatalogo = "\n⚠️ No se pudo actualizar el catálogo.";
-	endif;
+	try {
+		actualizarRutas($origen, $nuevoNombre);
+	} catch (Throwable $e) {
+		$mensajeCatalogo = "\n{$e->getMessage()}";
+	}
+
+
 
 	$mensajeMiniatura = "";
-	$hashOrigen = crearHash($origen);
 	$miniOrigen = CACHE_MINIS . DIRECTORY_SEPARATOR . $hashOrigen;
 	if(is_file($miniOrigen)):
 		$nuevaRuta = dirname($origen) .DIRECTORY_SEPARATOR . basename($nuevoNombre);
@@ -765,7 +773,7 @@ function renombrarArchivo(string $origen, string $nuevoNombre): string {
 		$mensajeMiniatura = "\nMiniatura actualizada.";
 	endif;
 
-	return jsonUnescaped(['salida' => "Archivo renombrado con éxito: {$nuevoNombre}{$mensajeCatalogo}"]);
+	return jsonUnescaped(['salida' => "Archivo renombrado con éxito: {$nuevoNombre}{$mensajeCatalogo}{$mensajeMiniatura}"]);
 }
 function guardarFrame(string $ruta, string $destino): string {
 
