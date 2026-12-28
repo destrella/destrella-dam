@@ -82,6 +82,7 @@ label input[type="checkbox"]:checked + span{
 	left: 1em;
 }
 
+.controlesRecorte,
 .controlesFrame{
 	position:absolute;
 	top:1rem;

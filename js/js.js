@@ -643,6 +643,9 @@ function abrirMedia(event) {
 	if (elemento === 'video' && !el.classList.contains('soloAudio')) {
 		visor.append(crearControlesFrame(media, el.dataset.ruta));
 	}
+	if (elemento === 'img' && tieneClase(el, imagenSoportada)) {
+		visor.append(crearControlesRecorte(media, el.dataset.ruta));
+	}
 	navegaciónVisor(el, objetivo, visor);
 }
 function agregarBotonesVisor (elemento, siguiente = true) {
@@ -2515,6 +2518,360 @@ function esperarCargaArbol(origen, timeout = 5000) {
 		setTimeout(() => { obs.disconnect(); resolve(); }, timeout);
 	});
 }
+/*!---- Recortar imagen */
+function inyectarEstilosRecorte() {
+	if (document.getElementById('estilosRecorte')) return;
+	const style = document.createElement('style');
+	style.id = 'estilosRecorte';
+	style.textContent = `
+		.overlayRecorte {
+			position: absolute;
+			z-index: 10;
+		}
+		.overlayRecorte .rectRecorte {
+			position: absolute;
+			border: 2px dashed #fff;
+			box-shadow: 0 0 0 1px rgba(0,0,0,.7), 0 0 0 9999px rgba(0,0,0,.45);
+			cursor: move;
+		}
+		.overlayRecorte .handle {
+			position: absolute;
+			width: 12px;
+			height: 12px;
+			background: #fff;
+			border: 1px solid #333;
+			border-radius: 2px;
+			box-sizing: border-box;
+		}
+		.overlayRecorte .handle.nw { top: -7px; left: -7px; cursor: nwse-resize; }
+		.overlayRecorte .handle.n  { top: -7px; left: 50%; margin-left: -6px; cursor: ns-resize; }
+		.overlayRecorte .handle.ne { top: -7px; right: -7px; cursor: nesw-resize; }
+		.overlayRecorte .handle.e  { top: 50%; right: -7px; margin-top: -6px; cursor: ew-resize; }
+		.overlayRecorte .handle.se { bottom: -7px; right: -7px; cursor: nwse-resize; }
+		.overlayRecorte .handle.s  { bottom: -7px; left: 50%; margin-left: -6px; cursor: ns-resize; }
+		.overlayRecorte .handle.sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
+		.overlayRecorte .handle.w  { top: 50%; left: -7px; margin-top: -6px; cursor: ew-resize; }
+	`;
+	document.head.appendChild(style);
+}
+function crearControlesRecorte(img, rutaImagen) {
+	const contenedor = document.createElement('div');
+	contenedor.className = 'controlesRecorte';
+	contenedor.style.zIndex = '30';
+
+	const boton = document.createElement('button');
+	boton.className = 'botonRecorte';
+	boton.type = 'button';
+	boton.innerText = '✂️';
+	boton.title = 'Recortar imagen';
+
+	const estado = { activo: false, rect: null, overlay: null };
+
+	function desactivar() {
+		estado.activo = false;
+		estado.rect = null;
+		boton.innerText = '✂️';
+		boton.title = 'Recortar imagen';
+		if (estado.overlay) {
+			if (estado.overlay._cleanup) estado.overlay._cleanup();
+			estado.overlay.remove();
+			estado.overlay = null;
+		}
+	}
+
+	async function activar() {
+		if (!img.complete || img.naturalWidth === 0) {
+			alert('La imagen aún se está cargando. Intenta de nuevo en un momento.');
+			return;
+		}
+		estado.activo = true;
+		boton.innerText = '✔️';
+		boton.title = 'Confirmar recorte';
+
+		estado.rect = await detectarFondo(img);
+
+		estado.overlay = crearOverlayRecorte(img, estado.rect, (nuevoRect) => {
+			estado.rect = nuevoRect;
+		});
+	}
+
+	async function confirmar() {
+		if (!estado.rect) return;
+		const r = { ...estado.rect };
+		const datos = new FormData();
+		datos.append('r', rutaImagen);
+		datos.append('q', 'recortar');
+		datos.append('x', String(Math.round(r.x)));
+		datos.append('y', String(Math.round(r.y)));
+		datos.append('w', String(Math.round(r.w)));
+		datos.append('h', String(Math.round(r.h)));
+
+		desactivar();   // limpia mousemove/mouseup del overlay antes del POST
+
+		try {
+			const respuesta = await fetch('api/transformar/', {
+				method: 'POST',
+				body: datos,
+			});
+			let info;
+			try {
+				info = await respuesta.json();
+			} catch {
+				throw new Error(`Respuesta no válida del servidor (${respuesta.status})`);
+			}
+			if (!respuesta.ok || info.error) {
+				throw new Error(info.error ?? `Error del servidor (${respuesta.status})`);
+			}
+
+			// ── Nombre y ruta del archivo recortado ──
+			const nombreOriginal = rutaImagen.split('/').pop();
+			const base = nombreOriginal.replace(/\.[^.]+$/, '');
+			const ext = nombreOriginal.match(/\.([^.]+)$/)?.[1] ?? '';
+			const nuevoNombre = `${base}-recorte.${ext}`;
+			const nuevaRuta = rutaImagen.replace(/[^/]+$/, nuevoNombre);
+
+			// ── Nuevo <article> insertado tras el original ──
+			const articuloNuevo = crearArticuloImagen(nuevaRuta, nuevoNombre, ext);
+			const original = document.querySelector(`article[data-ruta="${CSS.escape(rutaImagen)}"]`);
+			if (original) original.after(articuloNuevo);
+			obtenerInfoMedia(articuloNuevo);
+
+			// ── Marcar como activo y refrescar panel ──
+			if (articuloActivo) articuloActivo.classList.remove('activo');
+			articuloNuevo.classList.add('activo');
+			articuloActivo = articuloNuevo;
+			resaltarElemento(articuloNuevo);
+
+			// ── Actualizar visor ──
+			const visor = document.getElementById('visor');
+			if (visor) {
+				const imgActual = visor.querySelector('img');
+				if (imgActual) imgActual.src = info.contenido.rutaVisor;
+
+				visor.querySelectorAll('.controlesRecorte, .botonAnterior, .botonSiguiente')
+					 .forEach(el => el.remove());
+
+				visor.appendChild(crearControlesRecorte(imgActual, nuevaRuta));
+				navegaciónVisor(articuloNuevo, document.getElementById('contenedorElementos'), visor);
+			}
+
+			mostrarMensajeVisor('Archivo recortado', 'success');
+		} catch (e) {
+			console.error(e);
+			mostrarMensajeVisor(`Error: ${e.message}`, 'error');
+		}
+	}
+
+	boton.addEventListener('click', async (ev) => {
+		ev.stopPropagation();
+		if (!estado.activo) await activar();
+		else await confirmar();
+	});
+
+	contenedor.append(boton);
+	contenedor.addEventListener('click', (ev) => ev.stopPropagation());
+	return contenedor;
+}
+function crearOverlayRecorte(img, rect, onChange) {
+	inyectarEstilosRecorte();
+
+	const overlay = document.createElement('div');
+	overlay.className = 'overlayRecorte';
+	overlay.addEventListener('click', (ev) => ev.stopPropagation());
+
+	const rectDiv = document.createElement('div');
+	rectDiv.className = 'rectRecorte';
+	overlay.appendChild(rectDiv);
+
+	['nw','n','ne','e','se','s','sw','w'].forEach(dir => {
+		const h = document.createElement('div');
+		h.className = 'handle ' + dir;
+		h.dataset.dir = dir;
+		rectDiv.appendChild(h);
+	});
+
+	// ── El overlay debe estar en el DOM ANTES de medir ──
+	const visor = img.parentElement;
+	if (!visor) throw new Error('La imagen no está dentro de un contenedor');
+	if (getComputedStyle(visor).position === 'static') {
+		visor.style.position = 'relative';
+	}
+	visor.appendChild(overlay);
+
+	function posicionarOverlay() {
+		const r = img.getBoundingClientRect();
+		const p = overlay.parentElement.getBoundingClientRect();
+		overlay.style.left   = (r.left - p.left) + 'px';
+		overlay.style.top    = (r.top  - p.top ) + 'px';
+		overlay.style.width  = r.width  + 'px';
+		overlay.style.height = r.height + 'px';
+	}
+
+	function pintarRect() {
+		const r = img.getBoundingClientRect();
+		const escalaX = r.width  / img.naturalWidth;
+		const escalaY = r.height / img.naturalHeight;
+		rectDiv.style.left   = (rect.x * escalaX) + 'px';
+		rectDiv.style.top    = (rect.y * escalaY) + 'px';
+		rectDiv.style.width  = (rect.w * escalaX) + 'px';
+		rectDiv.style.height = (rect.h * escalaY) + 'px';
+	}
+
+	posicionarOverlay();
+	pintarRect();
+
+	// ── Drag / resize (igual que antes) ──
+	let modo = null, inicio = null;
+
+	rectDiv.addEventListener('mousedown', (ev) => {
+		ev.preventDefault();
+		modo = ev.target.classList.contains('handle') ? ev.target.dataset.dir : 'move';
+		inicio = { x: ev.clientX, y: ev.clientY, rect: { ...rect } };
+	});
+
+	function onMove(ev) {
+		if (!modo) return;
+		const r = img.getBoundingClientRect();
+		const escalaX = img.naturalWidth  / r.width;
+		const escalaY = img.naturalHeight / r.height;
+		const dx = (ev.clientX - inicio.x) * escalaX;
+		const dy = (ev.clientY - inicio.y) * escalaY;
+		const s = inicio.rect;
+		const W = img.naturalWidth, H = img.naturalHeight;
+
+		let n = { ...s };
+		switch (modo) {
+			case 'move': n.x = Math.max(0, Math.min(W - s.w, s.x + dx));
+						 n.y = Math.max(0, Math.min(H - s.h, s.y + dy)); break;
+			case 'n':    n.y = Math.max(0, s.y + dy); n.h = s.h - (n.y - s.y); break;
+			case 's':    n.h = Math.min(H - s.y, s.h + dy); break;
+			case 'w':    n.x = Math.max(0, s.x + dx); n.w = s.w - (n.x - s.x); break;
+			case 'e':    n.w = Math.min(W - s.x, s.w + dx); break;
+			case 'nw':   n.x = Math.max(0, s.x + dx); n.y = Math.max(0, s.y + dy);
+						 n.w = s.w - (n.x - s.x); n.h = s.h - (n.y - s.y); break;
+			case 'ne':   n.y = Math.max(0, s.y + dy); n.w = Math.min(W - s.x, s.w + dx);
+						 n.h = s.h - (n.y - s.y); break;
+			case 'sw':   n.x = Math.max(0, s.x + dx); n.w = s.w - (n.x - s.x);
+						 n.h = Math.min(H - s.y, s.h + dy); break;
+			case 'se':   n.w = Math.min(W - s.x, s.w + dx);
+						 n.h = Math.min(H - s.y, s.h + dy); break;
+		}
+		n.w = Math.max(10, n.w);
+		n.h = Math.max(10, n.h);
+		n.x = Math.max(0, Math.min(W - n.w, n.x));
+		n.y = Math.max(0, Math.min(H - n.h, n.y));
+
+		Object.assign(rect, n);
+		pintarRect();
+		onChange(rect);
+	}
+
+	function onUp() { modo = null; }
+
+	document.addEventListener('mousemove', onMove);
+	document.addEventListener('mouseup', onUp);
+
+	overlay._cleanup = () => {
+		document.removeEventListener('mousemove', onMove);
+		document.removeEventListener('mouseup', onUp);
+	};
+	return overlay;
+}
+async function detectarFondo(img) {
+	const full = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+	try {
+		const canvas = document.createElement('canvas');
+		const maxSize = 256;
+		const scale = Math.min(1, maxSize / Math.max(img.naturalWidth, img.naturalHeight));
+		canvas.width  = Math.max(1, Math.round(img.naturalWidth  * scale));
+		canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+		const ctx = canvas.getContext('2d');
+		ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+		const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+		const W = canvas.width, H = canvas.height;
+		const pixel = (x, y) => { const i = (y * W + x) * 4; return [data[i], data[i+1], data[i+2]]; };
+		const diff = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]);
+		const THRESH = 40;
+
+		const tl = pixel(0, 0), tr = pixel(W-1, 0), bl = pixel(0, H-1), br = pixel(W-1, H-1);
+
+		const solido   = diff(tl,tr) < THRESH && diff(tl,bl) < THRESH && diff(tl,br) < THRESH;
+		const gradH    = diff(tl,bl) < THRESH && diff(tr,br) < THRESH && diff(tl,tr) >= THRESH;
+		const gradV    = diff(tl,tr) < THRESH && diff(bl,br) < THRESH && diff(tl,bl) >= THRESH;
+
+		if (!solido && !gradH && !gradV) return full;
+
+		let esColorFondo;
+		if (solido) {
+			esColorFondo = (px) => diff(px, tl) < THRESH;
+		} else {
+			const [c1, c2] = gradH ? [tl, tr] : [tl, bl];
+			const v = [c2[0]-c1[0], c2[1]-c1[1], c2[2]-c1[2]];
+			const len2 = v[0]**2 + v[1]**2 + v[2]**2 || 1;
+			esColorFondo = (px) => {
+				const u = [px[0]-c1[0], px[1]-c1[1], px[2]-c1[2]];
+				const t = Math.max(0, Math.min(1, (u[0]*v[0] + u[1]*v[1] + u[2]*v[2]) / len2));
+				const proj = [c1[0] + t*v[0], c1[1] + t*v[1], c1[2] + t*v[2]];
+				return diff(px, proj) < THRESH;
+			};
+		}
+
+		// Bounding box de píxeles "no fondo"
+		let minX = W, maxX = 0, minY = H, maxY = 0, encontrado = false;
+		for (let y = 0; y < H; y++) {
+			for (let x = 0; x < W; x++) {
+				if (!esColorFondo(pixel(x, y))) {
+					if (x < minX) minX = x;
+					if (x > maxX) maxX = x;
+					if (y < minY) minY = y;
+					if (y > maxY) maxY = y;
+					encontrado = true;
+				}
+			}
+		}
+		if (!encontrado) return full;
+
+		const x = Math.max(0, Math.floor(minX / scale));
+		const y = Math.max(0, Math.floor(minY / scale));
+		const w = Math.min(img.naturalWidth  - x, Math.ceil((maxX - minX + 1) / scale));
+		const h = Math.min(img.naturalHeight - y, Math.ceil((maxY - minY + 1) / scale));
+
+		// Si apenas descarta algo, devolver imagen completa
+		if (w > img.naturalWidth  * 0.98 && h > img.naturalHeight * 0.98) return full;
+		return { x, y, w, h };
+	} catch (e) {
+		console.warn('No se pudo detectar el fondo:', e);
+		return full;
+	}
+}
+function crearArticuloImagen(ruta, nombre, ext) {
+	const articulo = document.createElement('article');
+	articulo.classList.add('image', ext.toLowerCase());
+	articulo.dataset.ruta = ruta;
+	articulo.title = nombre;
+	articulo.id = 'img-' + Math.ceil(Math.random() * 999999);
+
+	const miniatura = document.createElement('figure');
+	miniatura.classList.add('miniatura');
+
+	const encabezado = document.createElement('header');
+	const nombreDiv = document.createElement('div');
+	nombreDiv.classList.add('nombre');
+	nombreDiv.innerText = nombre;
+	const info = document.createElement('div');
+	info.classList.add('info');
+	encabezado.append(nombreDiv, info);
+	articulo.append(miniatura, encabezado);
+
+	const banner = document.createElement('div');
+	banner.classList.add('extension');
+	banner.innerText = ext;
+	articulo.append(banner);
+
+	return articulo;
+}
+
 window.onload = async () => {
 	const formOrden = document.getElementById('ordenElementos');
 	formOrden.addEventListener("submit", (event) => {
