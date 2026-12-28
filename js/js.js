@@ -1606,13 +1606,11 @@ async function enviarMetadatos(boton) {
 			}
 			await obtenerClaves();
 			listaClaves = document.getElementById('listaPalabrasClave');
-			console.log('listaClaves:', listaClaves);
-			console.log('claveActiva:', claveActiva);
+
 			if(listaClaves) {
 				const selector = '[data-clave="'+ claveActiva+'"]';
-				console.log('selector',selector);
 				const activar = listaClaves.querySelector(selector);
-				console.log('activar:', activar);
+
 				if(activar) {
 					activar.classList.add('activo');
 					activar.scrollIntoView({behavior: 'smooth', block: "nearest"});
