@@ -91,6 +91,6 @@ http_response_code($status);
 ob_end_clean();
 echo $respuesta;
 
-varDump($comando, '['.__LINE__.'] $comando');
-varDump($salida, '['.__LINE__.'] $salida');
+//varDump($comando, '['.__LINE__.'] $comando');
+//varDump($salida, '['.__LINE__.'] $salida');
 ?>

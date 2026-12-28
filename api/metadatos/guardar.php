@@ -177,9 +177,8 @@ if(!empty($geo) && preg_match('/^[+-]?\d+\.\d+, ?[+-]?\d+\.\d+$/', $geo)):
 	$geo = str_replace(', ', ',', $geo);
 	list($lat, $long) = explode(',', $geo);
 	$comando .=
-	' '.escapeshellarg('-GPSLatitude*='.$lat).
-	' '.escapeshellarg('-GPSLongitude*='.$long).
-	' -geolocate=' . escapeshellarg($geo);
+	' -geolocate=' . escapeshellarg($geo).
+	' ' . escapeshellarg('-GPSPosition=' . $lat . ' ' . $long);
 elseif(!empty($ubicacion)):
 	$ubicaciones = file_get_contents(dirname(__DIR__).DIRECTORY_SEPARATOR.'datos'.DIRECTORY_SEPARATOR.'ubicaciones.php');
 	$ubicaciones = json_decode($ubicaciones, true);
@@ -189,9 +188,8 @@ elseif(!empty($ubicacion)):
 		if($hashUbicacion == $u['Location']):
 			list($lat, $long) = $u['GPSPosition'];
 			$comando .=
-			' '.escapeshellarg('-GPSLatitude*='.$lat).
-			' '.escapeshellarg('-GPSLongitude*='.$long).
-			' -geolocate='.escapeshellarg($u['GPSPosition']);
+			' -geolocate='.escapeshellarg($u['GPSPosition']).
+			' ' . escapeshellarg('-GPSPosition=' . $lat . ' ' . $long);
 			$ubicacionEncontrada = true;
 			break;
 		endif;
