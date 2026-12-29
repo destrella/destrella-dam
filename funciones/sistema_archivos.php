@@ -698,9 +698,10 @@ function moverArchivo(string $origen, string $destino): string {
 
 	// Actualizar entrada en base de datos si existe
 	$mensajeCatalogo = "\nCatálogo actualizado.";
-	if(!actualizarRutas($origen, $destino)):
+	try { !actualizarRutas($origen, $destino); }
+	catch(Throwable $e) {
 		$mensajeCatalogo = "\n⚠️ No se pudo actualizar el catálogo.";
-	endif;
+	}
 
 	$mensajeMiniatura = "\nMiniatura actualizada.";
 	if(is_file($miniOrigen)):

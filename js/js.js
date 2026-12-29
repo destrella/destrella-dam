@@ -235,13 +235,14 @@ async function mostrarArchivosConClave(ev) {
 	const url = raiz + '/claves/?p=' + encodeURIComponent(clave) + '&o=' + encodeURIComponent(orden);
 	try {
 		const respuesta = await fetch(url);
-		if(!respuesta.ok) {
-			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+
+		let datos;
+		try { datos = await respuesta.json(); }
+		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
+		if (!respuesta.ok || datos.error) {
+			throw new Error(datos.error ?? `Estado: (${respuesta.status})`);
 		}
-		const datos = await respuesta.json();
-		if (datos.error) {
-			throw new Error(datos.error);
-		}
+
 		if (datos.contenido.length === 0) {
 			const articulo = document.createElement('article');
 			articulo.innerText = 'No se encontraron elementos con la palabra clave ' + clave;
@@ -319,11 +320,14 @@ async function obtenerClaves() {
 	objetivo.replaceChildren(titulo, ul);
 	try {
 		const respuesta = await fetch(raiz + '/claves/');
-		if(!respuesta.ok) {
-			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+
+		let datos;
+		try { datos = await respuesta.json(); }
+		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
+		if (!respuesta.ok || datos.error) {
+			throw new Error(datos.error ?? `Estado: (${respuesta.status})`);
 		}
 
-		const datos = await respuesta.json();
 		if (!datos.contenido || datos.contenido.length === 0) {
 			const mensajeVacio = 'No se encontraron palabras clave.';
 			const li = document.createElement('li');
@@ -393,10 +397,13 @@ async function obtenerContenido(url, objetivo, arbol = true, nivel = 1) {
 			clearTimeout(temporizadorClick);
 			respuesta = await fetch(url, { signal: nuevaPeticion() });
 		}
-		if(!respuesta.ok) {
-			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+
+		let datos;
+		try { datos = await respuesta.json(); }
+		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
+		if (!respuesta.ok || datos.error) {
+			throw new Error(datos.error ?? `Estado: (${respuesta.status})`);
 		}
-		const datos = await respuesta.json();
 
 		let i = 1;
 		let errorElemento = 0;
@@ -782,8 +789,14 @@ async function capturarFrame(video, rutaVideo, formato) {
 			method: 'POST',
 			body: datos,
 		});
-		if (!respuesta.ok) throw new Error(`Estado: ${respuesta.status}`);
-		const info = await respuesta.json();
+		
+		let info;
+		try { info = await respuesta.json(); }
+		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
+		if (!respuesta.ok || info.error) {
+			throw new Error(info.error ?? `Estado: (${respuesta.status})`);
+		}
+
 		mostrarMensajeVisor(info.salida ?? `Frame guardado: ${nombreFrame}`, 'success');
 		agregarNuevaImagen(rutaVideo, rutaFrame, nombreFrame, formato.ext);
 	} catch (e) {
@@ -870,10 +883,14 @@ async function abrirMediaNoSoportada(event) {
 
 	try {
 		const respuesta = await fetch(ruta);
-		if(!respuesta.ok) {
-			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+
+		let datos;
+		try { datos = await respuesta.json(); }
+		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
+		if (!respuesta.ok || datos.error) {
+			throw new Error(datos.error ?? `Estado: (${respuesta.status})`);
 		}
-		const datos = await respuesta.json();
+
 		if(datos.contenido.url != "") {
 			crearVistaPrevia(datos, articulo);
 		} else {
@@ -1678,10 +1695,14 @@ async function borrarArchivo(boton) {
 			method: 'POST',
 			body: datos,
 		});
-		if(!respuesta.ok) {
-			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+
+		let info;
+		try { info = await respuesta.json(); }
+		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
+		if (!respuesta.ok || info.error) {
+			throw new Error(info.error ?? `Estado: (${respuesta.status})`);
 		}
-		const info = await respuesta.json();
+
 		mostrarRespuesta.style.color = 'var(--text-success)';
 		mostrarRespuesta.innerText = info.salida;
 
@@ -1706,7 +1727,7 @@ async function borrarArchivo(boton) {
 				if(rutaDir){
 					const botonBorrar = document.createElement('button');
 					botonBorrar.dataset.ruta = rutaDir;
-					botonBorrar.innerText = 'Borrar directorio.';
+					botonBorrar.innerText = 'Borrar directorio';
 					botonBorrar.addEventListener('click', borrarDirectorio);
 					contenedor.append(botonBorrar);
 				}
@@ -1735,10 +1756,14 @@ async function archivarMedia(boton) {
 			method: 'POST',
 			body: datos,
 		});
-		if(!respuesta.ok) {
-			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+
+		let info;
+		try { info = await respuesta.json(); }
+		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
+		if (!respuesta.ok || info.error) {
+			throw new Error(info.error ?? `Estado: (${respuesta.status})`);
 		}
-		const info = await respuesta.json();
+
 		mostrarRespuesta.style.color = 'var(--text-success)';
 		mostrarRespuesta.innerHTML = info.salida;
 
@@ -1763,7 +1788,7 @@ async function archivarMedia(boton) {
 				if(rutaDir){
 					const botonBorrar = document.createElement('button');
 					botonBorrar.dataset.ruta = rutaDir;
-					botonBorrar.innerText = 'Borrar directorio.';
+					botonBorrar.innerText = 'Borrar directorio';
 					botonBorrar.addEventListener('click', borrarDirectorio);
 					contenedor.append(botonBorrar);
 				}
@@ -1799,10 +1824,14 @@ async function moverArchivo(boton) {
 			method: 'POST',
 			body: datos,
 		});
-		if(!respuesta.ok) {
-			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+
+		let info;
+		try { info = await respuesta.json(); }
+		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
+		if (!respuesta.ok || info.error) {
+			throw new Error(info.error ?? `Estado: (${respuesta.status})`);
 		}
-		const info = await respuesta.json();
+
 		mostrarRespuesta.style.color = 'var(--text-success)';
 		mostrarRespuesta.innerHTML = info.salida;
 
@@ -1827,7 +1856,7 @@ async function moverArchivo(boton) {
 				if(rutaDir){
 					const botonBorrar = document.createElement('button');
 					botonBorrar.dataset.ruta = rutaDir;
-					botonBorrar.innerText = 'Borrar directorio.';
+					botonBorrar.innerText = 'Borrar directorio';
 					botonBorrar.addEventListener('click', borrarDirectorio);
 					contenedor.append(botonBorrar);
 				}
@@ -1878,10 +1907,14 @@ async function renombrarArchivo(boton) {
 			method: 'POST',
 			body: datos,
 		});
-		if(!respuesta.ok) {
-			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+
+		let info;
+		try { info = await respuesta.json(); }
+		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
+		if (!respuesta.ok || info.error) {
+			throw new Error(info.error ?? `Estado: (${respuesta.status})`);
 		}
-		const info = await respuesta.json();
+
 		mostrarRespuesta.style.color = 'var(--text-success)';
 		mostrarRespuesta.innerHTML = info.salida;
 
@@ -1932,10 +1965,14 @@ async function mostrarEnFinder(boton) {
 			method: 'POST',
 			body: datos,
 		});
-		if(!respuesta.ok) {
-			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+
+		let info;
+		try { info = await respuesta.json(); }
+		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
+		if (!respuesta.ok || info.error) {
+			throw new Error(info.error ?? `Estado: (${respuesta.status})`);
 		}
-		const info = await respuesta.json();
+
 		mostrarRespuesta.style.color = 'var(--text-success)';
 		mostrarRespuesta.innerHTML = info.salida;
 	} catch (e) {
@@ -2148,13 +2185,15 @@ async function obtenerInfoMedia(articulo, tipo = 'image') {
 
 	try {
 		const respuesta = await fetch(urlMini);
-		if(!respuesta.ok) {
-			if (respuesta.status >= 500){
-				articulo.classList.add('roto');
-			}
-			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+
+		let datos;
+		try { datos = await respuesta.json(); }
+		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
+		if (!respuesta.ok || datos.error) {
+			if (respuesta.status >= 500) articulo.classList.add('roto');
+			throw new Error(datos.error ?? `Estado: (${respuesta.status})`);
 		}
-		const datos = await respuesta.json();
+
 		if(datos.contenido.url !== "") {
 			crearMiniatura(articulo, datos);
 		} else if(tipo == 'video') {
@@ -2344,7 +2383,7 @@ function contenidoFinally(objetivo, ruta = ''){
 			if(rutaDir){
 				const botonBorrar = document.createElement('button');
 				botonBorrar.dataset.ruta = rutaDir;
-				botonBorrar.innerText = 'Borrar directorio.';
+				botonBorrar.innerText = 'Borrar directorio';
 				botonBorrar.addEventListener('click', borrarDirectorio);
 				objetivo.append(botonBorrar);
 			}
@@ -2375,10 +2414,14 @@ async function borrarDirectorio (event){
 			method: 'POST',
 			body: datos,
 		});
-		if(!respuesta.ok) {
-			throw new Error(`Estado de respuesta: ${respuesta.status}`);
+
+		let info;
+		try { info = await respuesta.json(); }
+		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
+		if (!respuesta.ok || info.error) {
+			throw new Error(info.error ?? `Estado: (${respuesta.status})`);
 		}
-		//const info = await respuesta.json();
+
 		// Navegar a elemento superior
 		const objetivo = document.getElementById('contenedorElementos');
 		const ruta = crearUrlContenido(rutaMostrar);
@@ -2614,13 +2657,10 @@ function crearControlesRecorte(img, rutaImagen) {
 				body: datos,
 			});
 			let info;
-			try {
-				info = await respuesta.json();
-			} catch {
-				throw new Error(`Respuesta no válida del servidor (${respuesta.status})`);
-			}
+			try { info = await respuesta.json(); }
+			catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
 			if (!respuesta.ok || info.error) {
-				throw new Error(info.error ?? `Error del servidor (${respuesta.status})`);
+				throw new Error(info.error ?? `Estado: (${respuesta.status})`);
 			}
 
 			// ── Nombre y ruta del archivo recortado ──

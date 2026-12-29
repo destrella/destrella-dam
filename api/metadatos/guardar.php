@@ -180,20 +180,26 @@ if(!empty($geo) && preg_match('/^[+-]?\d+\.\d+, ?[+-]?\d+\.\d+$/', $geo)):
 	' -geolocate=' . escapeshellarg($geo).
 	' ' . escapeshellarg('-GPSPosition=' . $lat . ' ' . $long);
 elseif(!empty($ubicacion)):
-	$ubicaciones = file_get_contents(dirname(__DIR__).DIRECTORY_SEPARATOR.'datos'.DIRECTORY_SEPARATOR.'ubicaciones.php');
-	$ubicaciones = json_decode($ubicaciones, true);
+	$ubis = file_get_contents(
+		dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'datos' . DIRECTORY_SEPARATOR . 'ubicaciones.json'
+	);
+	$ubis = json_decode($ubis, true);
 	$ubicacionEncontrada = false;
-	$hashUbicacion = md5($ubicacion);
-	foreach($ubicaciones as $u):
-		if($hashUbicacion == $u['Location']):
-			list($lat, $long) = $u['GPSPosition'];
-			$comando .=
-			' -geolocate='.escapeshellarg($u['GPSPosition']).
-			' ' . escapeshellarg('-GPSPosition=' . $lat . ' ' . $long);
-			$ubicacionEncontrada = true;
-			break;
-		endif;
-	endforeach;
+	$hashLocation = md5($ubicacion);
+	if(is_array($ubis)):
+		foreach($ubis as $u):
+			if($hashLocation == $u['id']):
+				// Normalizar el formato de GPSPosition (acepta "a,b", "a, b", "a b")
+				$gps = trim($u['GPSPosition']);
+				list($lat, $long) = preg_split('/[,\s]+/', $gps, 2);
+				$comando .=
+					' -geolocate=' . escapeshellarg($lat . ',' . $long) .
+					' ' . escapeshellarg('-GPSPosition=' . $lat . ' ' . $long);
+				$ubicacionEncontrada = true;
+				break;
+			endif;
+		endforeach;
+	endif;
 endif;
 
 /* ---- ROTACIÓN ---- */
