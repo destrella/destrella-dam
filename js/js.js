@@ -1267,7 +1267,7 @@ async function leerMetadatos(articulo) {
 			if (datosMeta.contenido['Subject']) {
 				if(Array.isArray(datosMeta.contenido['Subject'])){
 					datosMeta.contenido['Subject'].forEach(clave => {
-						claves.push(clave.trim());
+						claves.push(clave.toString().trim());
 					})
 				} else {
 					claves.push(datosMeta.contenido['Subject'].trim());
@@ -1276,10 +1276,10 @@ async function leerMetadatos(articulo) {
 			if (datosMeta.contenido['KeywordsSugerido']) {
 				if(Array.isArray(datosMeta.contenido['KeywordsSugerido'])){
 					datosMeta.contenido['KeywordsSugerido'].forEach(clave => {
-						claves.push(clave.trim());
+						claves.push(clave.toString().trim());
 					});
 				} else {
-					claves.push(clave.trim());
+					claves.push(datosMeta.contenido['KeywordsSugerido'].trim());
 				}
 				inputClaves.classList.add('sugerido');
 			}
@@ -1287,7 +1287,7 @@ async function leerMetadatos(articulo) {
 			if (claves.length > 0) {
 				claves = new Set(claves);
 				claves = [...claves];
-				inputClaves.value = claves.join(", ");//.replace('conejita', 'usagimimi');
+				inputClaves.value = claves.join(", ");
 			}
 
 			if (datosMeta.contenido['Copyright']) {
