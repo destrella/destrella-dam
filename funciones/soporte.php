@@ -65,7 +65,9 @@ function convertirImgConCwebp(string $ruta, string $nuevaRuta, array $dimensione
 			if(!rename($nuevaRuta, $tmp)):
 				$tmp = false;
 			endif;
-			unlink($nuevaRuta);
+			if(is_file($nuevaRuta)):
+				unlink($nuevaRuta);
+			endif;
 		endif;
 	endif;
 
@@ -83,8 +85,10 @@ function convertirImgConCwebp(string $ruta, string $nuevaRuta, array $dimensione
 	exec($comando . ' 2>&1', $salida, $codigo);
 
 	if ($codigo !== 0):
-		unlink($nuevaRuta);
-		if ($tmp):
+		if(is_file($nuevaRuta)):
+			unlink($nuevaRuta);
+		endif;
+		if ($tmp && is_file($tmp)):
 			rename($tmp, $nuevaRuta);
 		endif;
 		return jsonUnescaped([
@@ -102,7 +106,7 @@ function convertirImgConCwebp(string $ruta, string $nuevaRuta, array $dimensione
 	endif;
 
 	// Borra la copia temporal si existe
-	if ($tmp):
+	if ($tmp && is_file($tmp)):
 		unlink($tmp);
 	endif;
 	return jsonUnescaped(['datos'=>$nuevaRuta]);
@@ -340,7 +344,9 @@ function convertirImgConSips(string $ruta, string $nuevaRuta, array $dimensiones
 	exec($comando . ' 2>&1', $salida, $codigo);
 	//varDump($salida, $vdt.__LINE__.' $salida');
 	if ($codigo !== 0):
-		unlink($nuevaRuta);
+		if(is_file($nuevaRuta)):
+			unlink($nuevaRuta);
+		endif;
 		if ($tmp && is_file($tmp)):
 			rename($tmp, $nuevaRuta);
 		endif;
@@ -737,13 +743,19 @@ function generarPosterVideo(array $info, string $rutaVideo, string $rutaPoster):
 
 	$rutaTemporal = $rutaPoster . '.png';
 	$rutaFallback = $rutaPoster . '.fallback.png';
-	unlink($rutaTemporal);
-	unlink($rutaFallback);
+	if(is_file($rutaTemporal)):
+		unlink($rutaTemporal);
+	endif;
+	if(is_file($rutaFallback)):
+		unlink($rutaFallback);
+	endif;
 	//varDump($rutaTemporal, 'generarPosterVideo() $rutaTemporal');
 	//varDump($rutaFallback, 'generarPosterVideo() $rutaFallback');
 
 	foreach ($tiempos as $tiempo):
-		unlink($rutaTemporal);
+		if(is_file($rutaTemporal)):
+			unlink($rutaTemporal);
+		endif;
 		if (!extraerFramePosterVideo($rutaVideo, $rutaTemporal, $tiempo)):
 			continue;
 		endif;
@@ -754,7 +766,9 @@ function generarPosterVideo(array $info, string $rutaVideo, string $rutaPoster):
 			// No es necesario renombrar ya que con la extension es "temporal"
 			//rename($rutaTemporal, $rutaPoster);
 			//varDump($rutaTemporal, 'generarPosterVideo $rutaTemporal (candidato '.$tiempo.')');
-			unlink($rutaFallback);
+			if(is_file($rutaFallback)):
+				unlink($rutaFallback);
+			endif;
 			return true;
 		endif;
 	endforeach;
@@ -763,7 +777,9 @@ function generarPosterVideo(array $info, string $rutaVideo, string $rutaPoster):
 	if ($limite > 0):
 		$keyframe = min($keyframe, $limite);
 	endif;
-	unlink($rutaTemporal);
+	if(is_file($rutaTemporal)):
+		unlink($rutaTemporal);
+	endif;
 	if (extraerFramePosterVideo($rutaVideo, $rutaTemporal, $keyframe, true)):
 		if (!file_exists($rutaFallback)):
 			copy($rutaTemporal, $rutaFallback);
@@ -771,19 +787,25 @@ function generarPosterVideo(array $info, string $rutaVideo, string $rutaPoster):
 		if (posterPNGEsAprovechable($rutaTemporal)):
 			//rename($rutaTemporal, $rutaPoster);
 			//varDump($rutaTemporal, 'generarPosterVideo $rutaTemporal (bloque "fallback")');
-			unlink($rutaFallback);
+			if(is_file($rutaFallback)):
+				unlink($rutaFallback);
+			endif;
 			return true;
 		endif;
 	endif;
 
 	if (file_exists($rutaFallback)):
-		unlink($rutaTemporal);
+		if(is_file($rutaTemporal)):
+			unlink($rutaTemporal);
+		endif;
 		rename($rutaFallback, $rutaTemporal);
 		return true;
 	endif;
 
 	// Si llegó hasta aquí, todo falló
-	unlink($rutaTemporal);
+	if(is_file($rutaTemporal)):
+		unlink($rutaTemporal);
+	endif;
 	return false;
 }
 
@@ -1424,18 +1446,18 @@ function obtenerVistaPreviaAudio(string $ruta, string $rutaMini): string {
 
 	$etiquetas = ['CoverArt', 'Picture'];
 	foreach($etiquetas as $et):
-		unlink($rutaMini);
+		if(is_file($rutaMini)):
+			unlink($rutaMini);
+		endif;
 
 		$comando = $exiftool.' -b -'.$et.' '.escapeshellarg($rutaReal) .' > ' . escapeshellarg($rutaMini);
 		$salida = [];
-		$codigo = 0;
+		$codigo = 1;
 		exec($comando, $salida, $codigo);
-		if($codigo !== 0):
+		if($codigo !== 0 || !is_file($rutaMini)):
 			continue;
-
 		endif;
-
-		if(!is_file($rutaMini) || filesize($rutaMini) === 0):
+		if(filesize($rutaMini) === 0):
 			unlink($rutaMini);
 			continue;
 		endif;

@@ -273,7 +273,7 @@ try {
 		obtenerVistaPrevia($rutaRecibida, $tipo, true);
 	endif;
 	if(!empty($ubicacion) && !empty($geo) && $ubicacionEncontrada === false):
-		guardarUbicacion($ubicacion, $geo, $hashUbicacion);
+		guardarUbicacion($ubicacion, $geo);
 	endif;
 } catch (Throwable $e) {
 	$respuesta['error'] = $e->getMessage();
