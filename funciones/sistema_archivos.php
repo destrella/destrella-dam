@@ -654,7 +654,7 @@ function obtenerMetadatos (string $ruta): string {
 		//varDump($error, $vdt.'$error');
 		return jsonUnescaped(['contenido' => null, 'error' => $error]);
 	endif;
-	//varDump($datos, 'obtenerMetadatos() $datos');
+	//varDump($datos, $vdt.__LINE__.' $datos');
 
 	if(isset($datos[0]['SourceFile'])):
 		$datos[0]['SourceFile'] = rutaLimpia($datos[0]['SourceFile']);
@@ -760,6 +760,7 @@ function obtenerMetadatos (string $ruta): string {
 			$sugerenciaDescription = [];
 		endif;
 	endif;
+	//varDump($sugerenciaDescription, $vdt.__LINE__.' $sugerenciaDescription');
 
 	$sugerenciaDescription = implode(PHP_EOL, $sugerenciaDescription);
 	if(!empty($sugerenciaDescription)):

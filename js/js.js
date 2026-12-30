@@ -1245,12 +1245,18 @@ async function leerMetadatos(articulo) {
 				inputTitulo.value = datosMeta.contenido['Title'];
 			}
 			let descripcion = [];
+			let dsc = '';
+			let dscsug = '';
 			if (datosMeta.contenido['Description']) {
-				descripcion.push(datosMeta.contenido['Description'].trim());
+				dsc = datosMeta.contenido['Description'].trim().replace(/\r\n|\r|\n/g, '\n');
+				descripcion.push(dsc);
 			}
 			if (datosMeta.contenido['DescriptionSugerido']) {
-				descripcion.push(datosMeta.contenido['DescriptionSugerido'].trim());
-				inputDescripcion.classList.add('sugerido');
+				dscsug = datosMeta.contenido['DescriptionSugerido'].trim().replace(/\r\n|\r|\n/g, '\n');
+				if(dsc !== dscsug){
+					descripcion.push();
+					inputDescripcion.classList.add('sugerido');
+				}
 			}
 			if (descripcion.length > 0) {
 				descripcion = new Set(descripcion);
