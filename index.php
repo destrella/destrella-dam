@@ -61,6 +61,6 @@ if(array_key_exists('orden', $_GET)) $orden = $_GET['orden'];
 				<div id="contenidoPanelInformacion"></div>
 			</section>
 		</aside>
-		<script async src="js/js.js?a=b"></script>
+		<script async src="js/js.js?v=<?php echo filemtime('js/js.js') ?>"></script>
 	</body>
 </html>

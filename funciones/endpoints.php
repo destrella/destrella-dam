@@ -52,7 +52,7 @@ function construirRespuestaError(Throwable $e): array {
 	return ['status' => $status, 'body' => $body];
 }
 function construirRespuestaContenido(
-	string $ruta = RUTA,
+	string $ruta = '',
 	bool $incluirArchivos = true,
 	bool $incluirDirectorios = true,
 	bool $incluirOcultos = false,

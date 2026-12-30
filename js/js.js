@@ -633,6 +633,7 @@ function abrirMedia(event) {
 		elemento = 'audio';
 		controls = true;
 	}
+
 	const media = document.createElement(elemento);
 	media.src = urlServir(el.dataset.ruta);
 	media.addEventListener('click', (ev) => {ev.stopPropagation();})
@@ -650,6 +651,7 @@ function abrirMedia(event) {
 	if (elemento === 'video' && !el.classList.contains('soloAudio')) {
 		visor.append(crearControlesFrame(media, el.dataset.ruta));
 	}
+	// Botón de recorte sólo debe aparecer en imágenes soportadas
 	if (elemento === 'img' && tieneClase(el, imagenSoportada)) {
 		visor.append(crearControlesRecorte(media, el.dataset.ruta));
 	}
@@ -667,6 +669,12 @@ function agregarBotonesVisor (elemento, siguiente = true) {
 			} else if (tieneClase(el, ['video'])) {
 				boton.classList.add('video');
 			}
+			[...imagenSoportada, ...videoSoportado, ...audioSoportado].forEach(fmt => {
+				if (el.classList.contains(fmt)) boton.classList.add(fmt);
+			});
+			if(el.classList.contains('pdf')){
+				boton.classList.add('pdf');
+			};
 			if(siguiente) {
 				boton.classList.add('botonSiguiente');
 				boton.innerText = '⟫';
@@ -674,13 +682,16 @@ function agregarBotonesVisor (elemento, siguiente = true) {
 				boton.classList.add('botonAnterior');
 				boton.innerText = '⟪';
 			}
+			// Para visualizar imagenes, el servidor crea una copia en formato soportado de imagenes no soportadas, por lo que se puede usar abrirMedia() sin problema
 			if(tieneClase(el, videoSoportado)
-			|| tieneClase(el, ['image'])) { 
+			|| (tieneClase(el, ['image']) && !tieneClase(el, ['pdf']))) { 
 				boton.addEventListener('click', (ev) => {
 					abrirMedia(ev);
 					ev.stopPropagation();
 				});
-			} else if(tieneClase(el, ['video'])) {
+			}
+			// Para los videos o PDF si se requiere usar abrirMediaNoSoportada()
+			else if(tieneClase(el, ['video', 'pdf'])) {
 				boton.addEventListener('click', (ev) => {
 					abrirMediaNoSoportada(ev);
 					ev.stopPropagation();
@@ -913,6 +924,9 @@ function crearVistaPrevia(datos, articulo) {
 	imgTag.style.maxWidth = maximaDimension + 'px';
 	imgTag.style.maxHeight = maximaDimension + 'px';
 	imgTag.addEventListener('click', (ev) => {ev.stopPropagation();});
+	if(articulo.classList.contains('pdf')) {
+		imgTag.classList.add('pdf');
+	}
 	cerrarVisor();
 	const visor = crearVisor();
 	visor.append(imgTag);
@@ -1663,12 +1677,14 @@ function mostrarMiniaturaEnPanel(srcMini, clase, formato, ruta) {
 		video.controls = true;
 		video.style.maxWidth = maximaDimension + 'px';
 		video.style.maxHeight = maximaDimension + 'px';
+		video.classList.add(formato);
 		panelMiniatura.replaceChildren(video);
 	} else if (clase == 'audio' && audioMetadatos.includes(formato)){
 		const audio = document.createElement('audio');
 		audio.src = urlServir(ruta);
 		audio.preload = 'metadata';
 		audio.controls = true;
+		audio.classList.add(formato);
 		panelMiniatura.replaceChildren(audio);
 		panelMiniatura.style.backgroundImage = "url(" + srcMini + ")";
 	} else {
@@ -1677,7 +1693,7 @@ function mostrarMiniaturaEnPanel(srcMini, clase, formato, ruta) {
 		imagen.src = srcMini;
 		imagen.style.maxWidth = maximaDimension + 'px';
 		imagen.style.maxHeight = maximaDimension + 'px';
-
+		imagen.classList.add(formato);
 		panelMiniatura.replaceChildren(imagen);
 	}
 }

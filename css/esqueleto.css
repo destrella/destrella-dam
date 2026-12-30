@@ -142,3 +142,8 @@ main{
 	border-radius:5px;
 	font-size:1.2em;
 }
+
+article.pdf .miniatura img,
+img.pdf{
+	background-color: #F8F5EA;
+}

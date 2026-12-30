@@ -35,14 +35,13 @@ function abrirCatalogo(): ?PDO {
 		return null;
 	endif;
 
-	$datosDir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'datos';
-	if(!is_dir($datosDir) && !mkdir($datosDir, 0775, true)):
-		trigger_error("No se pudo crear el directoriod de datos: $datosDir", E_USER_WARNING);
+	if(!is_dir(DIR_DATOS) && !mkdir(DIR_DATOS, 0775, true)):
+		trigger_error("No se pudo crear el directoriod de datos: " . DIR_DATOS, E_USER_WARNING);
 		$fallo = true;
 		return null;
 	endif;
 
-	$catalogo = $datosDir . DIRECTORY_SEPARATOR . 'catalogo.sqlite';
+	$catalogo = DIR_DATOS . DIRECTORY_SEPARATOR . 'catalogo.sqlite';
 	try{
 		$pdo = new PDO("sqlite:$catalogo");
 		$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);

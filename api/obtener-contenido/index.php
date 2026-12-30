@@ -8,7 +8,7 @@ endif;
 
 require_once dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'incluir.php';
 // Valores por defecto
-$ruta = RUTA_RAIZ;
+$ruta = '';
 $incluirArchivos = TRUE;
 $incluirDirectorios = TRUE;
 $incluirOcultos = FALSE;

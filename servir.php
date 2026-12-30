@@ -16,7 +16,7 @@
 ini_set("pcre.jit", "0");
 set_time_limit(300);
 
-require_once __DIR__ . '/funciones/soporte.php';
+require_once 'incluir.php';
 
 $rutaSolicitada = $_GET['f'] ?? '';
 
@@ -37,7 +37,7 @@ endif;
 
 // Validar que es un archivo multimedia conocido
 $extensionesPermitidas = [
-	'jpg', 'jpeg', 'webp', 'png', 'heic', 'gif', 'avif',
+	'jpg', 'jpeg', 'webp', 'png', 'avif', 'heic', 'gif', 'psd', 'pdf',
 	'mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', '3gp', 'av1', 'mpg',
 	'mp3', 'mid', 'midi', 'm4a', 'ogg', 'aga', 'flac', 'wav',
 ];
@@ -59,6 +59,7 @@ $mimeTypes = [
 	'gif'  => 'image/gif',
 	'ico'  => 'image/x-icon',
 	'psd'  => 'image/vnd.adobe.photoshop',
+	'pdf'  => 'application/pdf',
 	// Video
 	'mp4'  => 'video/mp4',
 	'mov'  => 'video/quicktime',

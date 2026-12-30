@@ -181,7 +181,7 @@ if(!empty($geo) && preg_match('/^[+-]?\d+\.\d+, ?[+-]?\d+\.\d+$/', $geo)):
 	' ' . escapeshellarg('-GPSPosition=' . $lat . ' ' . $long);
 elseif(!empty($ubicacion)):
 	$ubis = file_get_contents(
-		dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'datos' . DIRECTORY_SEPARATOR . 'ubicaciones.json'
+		DIR_DATOS. DIRECTORY_SEPARATOR . 'ubicaciones.json'
 	);
 	$ubis = json_decode($ubis, true);
 	$ubicacionEncontrada = false;
