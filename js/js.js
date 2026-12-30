@@ -1254,7 +1254,7 @@ async function leerMetadatos(articulo) {
 			if (datosMeta.contenido['DescriptionSugerido']) {
 				dscsug = datosMeta.contenido['DescriptionSugerido'].trim().replace(/\r\n|\r|\n/g, '\n');
 				if(dsc !== dscsug){
-					descripcion.push();
+					descripcion.push(dscsug);
 					inputDescripcion.classList.add('sugerido');
 				}
 			}
