@@ -374,7 +374,7 @@ function moverArchivo(string $origen, string $destino, bool $sobreescribir = fal
 		$destinoReal = RUTA_RAIZ.DIRECTORY_SEPARATOR.$destino;
 	endif;
 
-	if(file_exists($destinoReal) && !$sobreescribir):
+	if(is_file($destinoReal) && !$sobreescribir):
 		throw new RuntimeException("Ruta destino ya existe: {$destino}", 500);
 	endif;
 
