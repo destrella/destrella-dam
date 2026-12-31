@@ -987,7 +987,9 @@ async function resaltarElemento(articulo) {
 
 	mostrarNombreEnPanel(articulo, clase, formato);
 	if(clase == 'image' || clase == 'video'){
-		leerMetadatos(articulo);
+		if(formato !== 'pdf'){
+			leerMetadatos(articulo);
+		}
 	} else if (clase == 'audio') {
 		if(audioMetadatos.some(valor => articulo.classList.contains(valor))) {
 			leerMetadatosAudio(articulo);
