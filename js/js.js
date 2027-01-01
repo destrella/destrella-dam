@@ -10,6 +10,32 @@ const audioMetadatos = ['mp3', 'm4a'];
 const imagenSoportada = ['jpg', 'jpeg', 'avif', 'webp', 'png'];
 
 let metaToken = 0;
+// --- Manejo de URL e historial ----------------------------------------
+// Esquema:
+//   ?ruta=X[&orden=Y&asc=Z]   → vista de directorio
+//   ?vista=claves             → lista de palabras clave
+//   ?vista=claves&clave=X     → archivos con clave X
+// Cada cambio de vista hace pushState; el evento popstate dispara
+// manejarPopstate() que re-renderiza según la URL.
+let enPopstate = false;
+let ultimaRutaDirectorio = '';
+
+// Compara dos query strings semánticamente (independiente de orden)
+function queryEqual(a, b) {
+	const pa = new URLSearchParams((a || '').replace(/^\?/, ''));
+	const pb = new URLSearchParams((b || '').replace(/^\?/, ''));
+	const sa = [...pa.entries()].map(([k, v]) => k + '=' + v).sort().join('&');
+	const sb = [...pb.entries()].map(([k, v]) => k + '=' + v).sort().join('&');
+	return sa === sb;
+}
+
+// pushState sólo si la URL es diferente (evita duplicados en guardados,
+// refrescos y dobles disparos)
+function pushUrlIfChanged(query, state) {
+	if (!queryEqual(location.search, query)) {
+		history.pushState(state, "", query);
+	}
+}
 // Cancelación peticiones
 let controladorActual = null;
 function nuevaPeticion() {
@@ -224,32 +250,42 @@ function fechaLegible(timestamp) {
 	return `${valores.yyyy}/${valores.m}/${valores.d} ${valores.h}:${valores.mi}:${valores.s}`;
 }
 async function mostrarArchivosConClave(ev) {
-	limpiarContenido();
 	const lista = document.getElementById('listaPalabrasClave');
 	lista.querySelectorAll('button.activo').forEach(b => b.classList.remove('activo'));
 	ev.target.classList.add('activo');
 	const clave = ev.target.dataset.clave;
-	const orden = ev.target.dataset.orden??'asc';
-	// console.log(ev.target);
+	const orden = ev.target.dataset.orden ?? 'asc';
+	await mostrarArchivosConClavePorClave(clave, orden);
+}
+
+async function mostrarArchivosConClavePorClave(clave, orden = 'asc') {
+	limpiarContenido();
+
+	if (!enPopstate) {
+		const params = new URLSearchParams();
+		params.set('vista', 'claves');
+		params.set('clave', clave);
+		if (orden !== 'asc') params.set('orden', orden);
+		pushUrlIfChanged('?' + params.toString(), { vista: 'claves', clave, orden });
+	}
+	actualizarTitulo('Palabras clave: ' + clave);
+
 	const objetivo = document.getElementById("contenedorElementos");
 	const url = raiz + '/claves/?p=' + encodeURIComponent(clave) + '&o=' + encodeURIComponent(orden);
 	try {
 		const respuesta = await fetch(url);
-
 		let datos;
 		try { datos = await respuesta.json(); }
 		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
 		if (!respuesta.ok || datos.error) {
 			throw new Error(datos.error ?? `Estado: (${respuesta.status})`);
 		}
-
 		if (datos.contenido.length === 0) {
 			const articulo = document.createElement('article');
 			articulo.innerText = 'No se encontraron elementos con la palabra clave ' + clave;
 			objetivo.replaceChildren(articulo);
 			return;
 		}
-
 		let i = 1;
 		datos.contenido.forEach(el => {
 			const articulo = document.createElement("article");
@@ -259,10 +295,8 @@ async function mostrarArchivosConClave(ev) {
 			articulo.classList.add(tipo, ext);
 			articulo.title = el.nombre_archivo;
 			articulo.dataset.ruta = el.ruta_archivo + '/' + el.nombre_archivo;
-
 			const miniatura = document.createElement("figure");
 			miniatura.classList.add("miniatura");
-
 			const encabezado = document.createElement("header");
 			const nombre = document.createElement("div");
 			nombre.classList.add("nombre");
@@ -274,19 +308,13 @@ async function mostrarArchivosConClave(ev) {
 			bannerExtension.classList.add("extension");
 			bannerExtension.innerText = ext;
 			articulo.append(miniatura, encabezado, bannerExtension);
-
-			if(i == 1) {
-				objetivo.replaceChildren(articulo);
-			} else {
-				objetivo.appendChild(articulo);
-			}
+			if (i == 1) objetivo.replaceChildren(articulo);
+			else objetivo.appendChild(articulo);
 			i++;
 		});
 		const plural = (datos.total !== 1) ? 's' : '';
 		const cantidad = Number(datos.total).toLocaleString('en-MX');
-		const mensaje = `${cantidad} elemento${plural}.`;
-		const barraEstado = document.getElementById('barraEstado');
-		barraEstado.replaceChildren(mensaje);
+		document.getElementById('barraEstado').replaceChildren(`${cantidad} elemento${plural}.`);
 		crearObservador();
 	} catch (error) {
 		const articulo = document.createElement('article');
@@ -303,10 +331,7 @@ async function obtenerClaves() {
 	contenedor.classList.remove('parpadeando');
 	contenedor.innerText = '';
 	const botones = document.querySelectorAll('#columnaExploracion .botonera button');
-	botones.forEach(b => {
-		b.disabled = false;
-		b.classList.remove('inactivo');
-	});
+	botones.forEach(b => { b.disabled = false; b.classList.remove('inactivo'); });
 	const boton = document.getElementById('botonEtiquetas');
 	boton.disabled = true;
 	boton.classList.add('inactivo');
@@ -318,27 +343,33 @@ async function obtenerClaves() {
 	ul.classList.add('parpadeante');
 	ul.innerHTML = '<li>Cargando…</li>';
 	objetivo.replaceChildren(titulo, ul);
+
+	// Actualizar URL: sólo si no estamos ya en modo claves (evita push
+	// innecesario cuando se llama desde enviarMetadatos tras un guardado)
+	if (!enPopstate) {
+		const current = new URLSearchParams(location.search);
+		if (current.get('vista') !== 'claves') {
+			pushUrlIfChanged('?vista=claves', { vista: 'claves' });
+		}
+	}
+	actualizarTitulo('Palabras clave');
+
 	try {
 		const respuesta = await fetch(raiz + '/claves/');
-
 		let datos;
 		try { datos = await respuesta.json(); }
 		catch { throw new Error(`Respuesta inválida (${respuesta.status})`); }
 		if (!respuesta.ok || datos.error) {
 			throw new Error(datos.error ?? `Estado: (${respuesta.status})`);
 		}
-
 		if (!datos.contenido || datos.contenido.length === 0) {
-			const mensajeVacio = 'No se encontraron palabras clave.';
 			const li = document.createElement('li');
 			li.className = 'vacio';
-			li.innerText = mensajeVacio;
+			li.innerText = 'No se encontraron palabras clave.';
 			ul.classList.remove('parpadeante');
 			ul.replaceChildren(li);
-			console.info(mensajeVacio);
 			return;
 		}
-
 		let i = 1;
 		datos.contenido.forEach(pc => {
 			const li = document.createElement('li');
@@ -349,17 +380,11 @@ async function obtenerClaves() {
 			boton.innerText = '🏷️ ' + pc.clave + '(' + pc.total_archivos + ')';
 			boton.addEventListener('click', mostrarArchivosConClave);
 			li.append(boton);
-			if(i === 1) {
-				ul.replaceChildren(li);
-				ul.classList.remove('parpadeante');
-	
-			} else {
-				ul.append(li);
-			}
+			if (i === 1) { ul.replaceChildren(li); ul.classList.remove('parpadeante'); }
+			else { ul.append(li); }
 			i++;
 		});
 		objetivo.replaceChildren(titulo, ul);
-		
 	} catch (error) {
 		console.error(error.message);
 	}
@@ -552,19 +577,50 @@ async function obtenerContenido(url, objetivo, arbol = true, nivel = 1) {
 		objetivo.style.opacity = 1;
 	}
 }
+async function cargarDirectorio(rutaPath) {
+	ultimaRutaDirectorio = rutaPath;
+	limpiarContenido();
+	const objetivo = document.getElementById('contenedorElementos');
+	const ruta = crearUrlContenido(rutaPath);
+	const rutaBoton = crearUrlContenido(rutaPath, false, true);
+	try { await obtenerContenido(ruta, objetivo, false); }
+	catch(e) { console.error('cargarDirectorio() Error cargando contenido:', e); }
+	finally { contenidoFinally(objetivo, rutaBoton); }
+}
+
 async function abrirRuta(event) {
 	const boton = obtenerBoton(this, event);
 	if (!boton) return;
+	await cargarDirectorio(boton.dataset.ruta);
+}
+async function obtenerDirectorios(rutaPath = null) {
+	// Si se llama como listener de click, el argumento es un Event: descartarlo
+	if (typeof rutaPath !== 'string') rutaPath = null;
 
 	limpiarContenido();
+	const contenedor = document.getElementById('contenedorElementos');
+	contenedor.classList.remove('parpadeando');
+	contenedor.innerText = '';
 
-	const objetivo = document.getElementById('contenedorElementos');
-	const ruta = crearUrlContenido(boton.dataset.ruta);
-	const rutaBoton = crearUrlContenido(boton.dataset.ruta, false, true);
+	const botones = document.querySelectorAll('#columnaExploracion .botonera button');
+	botones.forEach(b => { b.disabled = false; b.classList.remove('inactivo'); });
+	const boton = document.getElementById('botonDirectorio');
+	boton.disabled = true;
+	boton.classList.add('inactivo');
 
-	try { await obtenerContenido(ruta, objetivo, false); }
-	catch(e) { console.error('abrirRuta() Error cargando contenido:', e); }
-	finally {contenidoFinally(objetivo, rutaBoton); }
+	const objetivo = document.getElementById('panelExploracion');
+	const titulo = document.createElement('header');
+	titulo.innerText = 'Árbol de directorios';
+	const ul = document.createElement('ul');
+	ul.id = 'arbolDirectorios';
+	ul.classList.add('parpadeante');
+	ul.innerHTML = '<li>Cargando…</li>';
+	objetivo.replaceChildren(titulo, ul);
+	obtenerContenido(crearUrlContenido('', true), ul);
+
+	// Cargar contenido del último directorio (o raíz)
+	const rutaFinal = rutaPath !== null ? rutaPath : ultimaRutaDirectorio;
+	await cargarDirectorio(rutaFinal);
 }
 function crearVisor(){
 	const visor = document.createElement('div');
@@ -2283,12 +2339,11 @@ function actualizarUrl(ruta = null, orden = null, asc = null){
 				}
 			});
 		}
-		history.pushState(estado, "", ruta);
+		if (!enPopstate) pushUrlIfChanged(ruta, estado);
 	} else {
-		history.pushState({ruta: ""}, "", '?ruta=');
+		if (!enPopstate) pushUrlIfChanged('?ruta=', {ruta: ""});
 	}
 	actualizarTitulo(titulo);
-
 }
 function actualizarTitulo(titulo = '') {
 	if(titulo){
@@ -2935,6 +2990,51 @@ function crearArticuloImagen(ruta, nombre, ext) {
 
 	return articulo;
 }
+async function manejarPopstate() {
+	const params = new URLSearchParams(location.search);
+	const vista = params.get('vista');
+
+	if (vista === 'claves') {
+		// Asegurar que la lista de claves esté en el DOM
+		if (!document.getElementById('listaPalabrasClave')) {
+			await obtenerClaves();
+		}
+		const clave = params.get('clave');
+		if (clave) {
+			const btn = document.querySelector(
+				`#listaPalabrasClave button[data-clave="${CSS.escape(clave)}"]`
+			);
+			if (btn) {
+				document.querySelectorAll('#listaPalabrasClave button.activo')
+					.forEach(b => b.classList.remove('activo'));
+				btn.classList.add('activo');
+				await mostrarArchivosConClavePorClave(clave);
+			}
+		} else {
+			await obtenerClaves();   // repinta lista sin activo y limpia contenido
+		}
+		return;
+	}
+
+	// Modo directorio
+	const ruta = params.get('ruta') ?? '';
+	if (!document.getElementById('arbolDirectorios')) {
+		// El árbol fue reemplazado por la lista de claves: reconstruirlo
+		await obtenerDirectorios(ruta);
+	} else {
+		// Árbol ya presente: sólo recargar el contenido
+		await cargarDirectorio(ruta);
+	}
+}
+
+window.addEventListener('popstate', async () => {
+	enPopstate = true;
+	try {
+		await manejarPopstate();
+	} finally {
+		enPopstate = false;
+	}
+});
 
 window.onload = async () => {
 	const formOrden = document.getElementById('ordenElementos');
@@ -2942,14 +3042,13 @@ window.onload = async () => {
 		event.preventDefault();
 		enviarOrden(formOrden);
 	});
-	obtenerContenido(crearUrlContenido('', true), document.getElementById("arbolDirectorios"));
 
 	const botonDirectorio = document.createElement('button');
 	botonDirectorio.innerText = '🗃️';
 	botonDirectorio.id = 'botonDirectorio';
 	botonDirectorio.className = 'pestaña';
 	botonDirectorio.disabled = true;
-	botonDirectorio.addEventListener('click', obtenerDirectorios);
+	botonDirectorio.addEventListener('click', () => obtenerDirectorios());
 	const botonClaves = document.createElement('button');
 	botonClaves.innerText = '🏷️';
 	botonClaves.id = 'botonEtiquetas';
@@ -2958,18 +3057,16 @@ window.onload = async () => {
 	const botonera = document.querySelector('#columnaExploracion .botonera');
 	botonera.prepend(botonDirectorio, botonClaves);
 
-
 	const solicitud = new URLSearchParams(document.location.search);
-	const ruta = solicitud.get("ruta") ?? '';
-	const rutaBoton = crearUrlContenido(solicitud.get("ruta"), false, true);
+	const vista = solicitud.get('vista');
+
+	// Listeners del visor de artículos (sin cambios)
 	const objetivo = document.getElementById("contenedorElementos");
-	// --- Click "seguro" ---
 	let ultimoClickTarget = null;
 	objetivo.addEventListener('click', (e) => {
 		const articulo = e.target.closest('article');
-		if (!articulo) return 
-
-		if (e.detail > 1 && articulo == ultimoClickTarget) return; // Segundo clic de doble clic
+		if (!articulo) return;
+		if (e.detail > 1 && articulo == ultimoClickTarget) return;
 		ultimoClickTarget = articulo;
 		clearTimeout(temporizadorClick);
 		temporizadorClick = setTimeout(() => seleccionarArticulo(articulo), RETRASO_CLICK);
@@ -2983,13 +3080,27 @@ window.onload = async () => {
 		articulo.classList.add('activo');
 		articuloActivo = articulo;
 		seleccionarArticulo(articulo, true);
-	})
+	});
 
-	try { await obtenerContenido(crearUrlContenido(ruta), objetivo, false); }
-	catch(e) { console.error('window.onload Error cargando contenido:', e); }
-	finally { contenidoFinally(objetivo, rutaBoton); }
-
-}
+	// Carga inicial según URL
+	if (vista === 'claves') {
+		const clave = solicitud.get('clave');
+		await obtenerClaves();
+		if (clave) {
+			const btn = document.querySelector(
+				`#listaPalabrasClave button[data-clave="${CSS.escape(clave)}"]`
+			);
+			if (btn) {
+				btn.classList.add('activo');
+				await mostrarArchivosConClavePorClave(clave);
+			}
+		}
+	} else {
+		const ruta = solicitud.get('ruta') ?? '';
+		obtenerContenido(crearUrlContenido('', true), document.getElementById('arbolDirectorios'));
+		await cargarDirectorio(ruta);
+	}
+};
 
 window.addEventListener ('pagehide', () => {
 	clearTimeout(temporizadorClick);

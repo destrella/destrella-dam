@@ -1475,7 +1475,7 @@ function obtenerVistaPreviaAudio(string $ruta, string $rutaMini): string {
 		return jsonUnescaped($respuesta);
 	endforeach;
 
-	throw new RuntimeException("No se pudo obtener la imagen.", 500);
+	return jsonUnescaped($respuesta);
 }
 
 /**
